@@ -15,7 +15,7 @@
     with LD on a pool of up to 8 Web Workers;
   - links: every form reads and writes its inputs in the URL; a pyramid pair opens LDpair / LDproxy, a locus point
     LDpair.
-- **The release:** 326 Parquet files + manifest + `examples/`, about 34.8 GB, in `$LD_RELEASE` (self-contained: panels
+- **The release:** 326 Parquet files + manifest + `examples/`, about 35.2 GB, in `$LD_RELEASE` (self-contained: panels
   and example inputs inside), and **public at `https://d2x2yo644ey89o.cloudfront.net`** (CloudFront over the private
   bucket's `ldlink-parquet/v5/`; DATA.md). The built site runs every view against it.
 
@@ -26,7 +26,7 @@
 | G1 | `npm test` | 37 / 37 (docs and usage lines, line length, layers, the correctness lint, K5, D1 panels, F1 numpy formatting, the core LD API against the ports) | 2026-11-24 |
 | G2 | `npm run verify` | planner, parity (12 checks), annotations (incl. 34,805 range-track rows): 0 differences · kernel vs LDlink math, chr1 and chrX (masked): 0 failures · row selection 22,000 / 22,000 (parity and allele) · ldsc ≤ 3e-14 relative | 2026-11-23 (final code) |
 | G3 | `npm run verify:ldlink` | LDmatrix 30/30 · LDpair 418/429 + 11 tie order (LDlink randomizes ties) · LDpop 537/537 · LDhap 70/70 · LDproxy 57/57 · SNPclip 49/49 · SNPchip 66/66 · LDtrait 55/55 · LDexpress 58/58 · LDassoc 21/21 · sumstats (the upload normalizer) 30/30 · LDherit 36/36 · LDcorrelation 23/24 + 1 degenerate_z (rg = 1, se ≈ 1e-7) · LDscore 26/26, uploads included | 2026-11-26 |
-| G3s | `npm run verify:snapshot` | 1,488 / 1,488 hashes (48 added for uploads, none changed); also in CI over CloudFront | 2026-11-26 |
+| G3s | `npm run verify:snapshot` | 1,488 / 1,488 hashes (48 added for uploads, none changed); also in CI over CloudFront; again over CloudFront after the slice 1b files were published | 2026-11-28 |
 | G4 | `npm run verify:app` | 14 / 14 views in headless Chromium, no page or console errors, every figure's pixels unchanged through the cleanup, a run abandoned by a module switch shows nothing, back returns to the inputs; coverage `app/` 94.9%, `src/` 87% (snapshot: 92%); the built site ran LDproxy on the local release | 2026-11-23 (final code) |
 | CI | `.github/workflows/checks.yml` (every pull request and push; Pages deploys only after it) | unit tests without data; the parity snapshot over CloudFront, 1,440 / 1,440 (20 min, 1.1 GB); every view against CloudFront, 14 / 14. A one-word change to an LDpair message turns it red | 2026-11-24 |
 
@@ -52,22 +52,26 @@ counted). The edge could not be made cold: the first passes were at most 0.6 s s
 | LDherit | 4.1 s | 10, 21.1 | 3.2 s | 3.1 s | 2.0 s |
 | LDcorrelation | 5.9 s | 11, 22.9 | 5.3 s | 4.7 s | 3.9 s |
 | LDscore | 3.6 s | 4, 2.9 | 3.0 s | 3.3 s | 3.4 s |
-| set page: matrix (8 variants) | 2.5 s | 102, 9.8 | 1.3 s | 1.3 s | |
-| set page: proxies | 4.0 s | 328, 14.9 | 1.6 s | 2.6 s | |
-| set page: pair / haplotypes / prune | 1.9–2.4 s | 82–102, 9.5–9.8 | 0.9–1.1 s | 0.9–1.2 s | |
-| set page: locus (1 Mb, EUR) | 1.4 s | 49, 9.1 | 0.7 s | 0.7 s | |
+| set page: matrix (8 variants) | 2.5 s → 2.1 s | 102, 9.8 → 99, 4.2 | 1.3 → 0.8 s | 1.3 → 1.0 s | |
+| set page: proxies | 4.0 s → 3.7 s | 328, 14.9 → 325, 9.3 | 1.6 → 1.3 s | 2.6 → 2.7 s | |
+| set page: pair / haplotypes / prune | 1.9–2.4 s → 1.6–2.1 s | 82–102, 9.5–9.8 → 79–99, 3.8–4.2 | 0.9–1.1 → 0.6–0.8 s | 0.9–1.2 → 0.8–1.0 s | |
+| set page: locus (1 Mb, EUR) | 1.4 s → 1.2 s | 49, 9.1 → 47, 3.2 | 0.7 → 0.4 s | 0.7 → 0.6 s | |
+
+→: after the annotation dictionaries were capped (plan slice 1b, published 2026-11-28); also SNPchip 1.7 → 1.4 s and
+6.3 → 1.7 MB, LDtrait 3.1 → 2.8 s and 5.0 → 4.0 MB, and a reload of these views now reads nothing.
 
 What this shows (the slow paths slices 3–5 of [PLAN.md](PLAN.md) must not make worse):
-- **Dictionary pages read whole.** `arrays.parquet`'s `platforms` column has a 5.2 MB dictionary page per row group,
+- **Dictionary pages read whole** (fixed by slice 1b: dictionaries capped at 64 KB, decisions.md). `arrays.parquet`'s
+  `platforms` column had a 5.2 MB dictionary page per row group,
   and any lookup reads all of it: 4.7 MB of every set-page load (its table's Arrays column) and of SNPchip, which the browser
   does not keep in its HTTP cache (so a reload reads it again). The same, smaller, for `gtex_eqtl` `pval_nominal`
-  (1.1–1.45 MB) and `gwas` `ci_95_text` (0.7 MB). A release-layout fix: those columns written plain.
+  (1.1–1.45 MB) and `gwas` `ci_95_text` (0.7 MB).
 - **ldsc on the main thread.** LDherit, LDcorrelation and LDscore spend 2–5 s of main-thread time; the page cannot
   respond meanwhile. LDtrait spends 1.5 s even warm.
 - **LDproxy is the largest read** (427 requests, 11.5 MB; was 14 s over a cold edge before the read-path work), and
   the browser cache serves only a third of it on reload (303 requests go out again).
-- **The set page reads twice LDlink-tabs' bytes for the same answer:** every view also draws the locus beside it
-  (about 5 MB) and fills its table's Arrays column (the 4.7 MB above).
+- **The set page reads more than LDlink-tabs for the same answer:** every view also draws the locus beside it and
+  fills its table's annotation columns (before slice 1b, 4.7 MB of that was the arrays dictionary).
 
 Compute (worker pool, local):
 

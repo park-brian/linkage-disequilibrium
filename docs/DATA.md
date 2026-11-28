@@ -2,7 +2,8 @@
 
 A release is a directory of Parquet files plus `manifest.json`, served as static files with HTTP Range support (local:
 `npm run serve`; hosted: a bucket behind HTTP/2). Current: `release_v4` (`$LD_RELEASE`), 324 files + manifest,
-34.8 GB. A private copy is at `s3://eaap-ac-test-bucket/ldlink-parquet/v4/`.
+35.2 GB (34.8 GB before the annotation dictionaries were capped, 2026-11-28; decisions.md). A private copy of the
+earlier files is at `s3://eaap-ac-test-bucket/ldlink-parquet/v4/`; the published one is `v5/` (STATUS).
 
 **Conventions:**
 - **Genome key** = chromosome code · 10⁹ + position (INT64). Codes: 1–22, X = 23, Y = 24, MT = 25. Positions are in
