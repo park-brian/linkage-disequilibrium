@@ -1,6 +1,6 @@
 # Status
 
-**Updated:** 2026-11-23 · **branch:** `restructure` (the live site's `origin/main` plus the cleanup's commits, not pushed) · **release:** `release_v4` · **live:** https://park-brian.github.io/linkage-disequilibrium/ (data: https://d2x2yo644ey89o.cloudfront.net)
+**Updated:** 2026-11-27 · **branch:** `restructure` (the live site's `origin/main` plus the cleanup's commits, not pushed) · **release:** `release_v4` · **live:** https://park-brian.github.io/linkage-disequilibrium/ (data: https://d2x2yo644ey89o.cloudfront.net)
 
 ## What works
 
@@ -30,20 +30,49 @@
 | G4 | `npm run verify:app` | 14 / 14 views in headless Chromium, no page or console errors, every figure's pixels unchanged through the cleanup, a run abandoned by a module switch shows nothing, back returns to the inputs; coverage `app/` 94.9%, `src/` 87% (snapshot: 92%); the built site ran LDproxy on the local release | 2026-11-23 (final code) |
 | CI | `.github/workflows/checks.yml` (every pull request and push; Pages deploys only after it) | unit tests without data; the parity snapshot over CloudFront, 1,440 / 1,440 (20 min, 1.1 GB); every view against CloudFront, 14 / 14. A one-word change to an LDpair message turns it red | 2026-11-24 |
 
-## Speed (cold, browser, local dev server)
+## Speed (the live site in Chromium, 2026-11-27; `bench/live.js`)
 
-| query | time |
+Each view with its default inputs on https://park-brian.github.io/linkage-disequilibrium/ over CloudFront, from a
+home connection. **open → answer**: a new browser profile, the page loaded and the view run (the second of two passes:
+the CDN edge warm, the browser cold); **reload**: the same profile reloaded (the browser's HTTP cache warm);
+**again**: the view run again on the same page. **main**: main-thread task time from load to answer (workers not
+counted). The edge could not be made cold: the first passes were at most 0.6 s slower (set page: 1.7 s).
+
+| view | open → answer | requests, MB | main | reload | again |
+|---|---|---|---|---|---|
+| Pyramid | 1.5 s | 64, 5.7 | 0.7 s | 0.7 s | 0.5 s |
+| LDmatrix | 1.7 s | 67, 3.4 | 0.5 s | 0.7 s | 0.5 s |
+| LDpair / LDpop | 1.0 s | 26, 2.0 | 0.2 s | 0.5 s | 0.3 s |
+| LDhap / SNPclip | 1.5–1.6 s | 55, 2.8 | 0.4 s | 0.6 s | 0.5 s |
+| LDproxy | 4.0 s | 427, 11.5 | 1.2 s | 3.1 s | 1.1 s |
+| SNPchip | 1.7 s | 61, 6.3 | 0.4 s | 0.7 s | 0.4 s |
+| LDtrait | 3.1 s | 74, 5.0 | 1.6 s | 1.9 s | 1.7 s |
+| LDexpress | 2.5 s | 94, 6.2 | 0.6 s | 0.9 s | 0.5 s |
+| LDassoc (example) | 1.8 s | 65, 21.2 | 0.6 s | 1.0 s | 0.7 s |
+| LDherit | 4.1 s | 10, 21.1 | 3.2 s | 3.1 s | 2.0 s |
+| LDcorrelation | 5.9 s | 11, 22.9 | 5.3 s | 4.7 s | 3.9 s |
+| LDscore | 3.6 s | 4, 2.9 | 3.0 s | 3.3 s | 3.4 s |
+| set page: matrix (8 variants) | 2.5 s | 102, 9.8 | 1.3 s | 1.3 s | |
+| set page: proxies | 4.0 s | 328, 14.9 | 1.6 s | 2.6 s | |
+| set page: pair / haplotypes / prune | 1.9–2.4 s | 82–102, 9.5–9.8 | 0.9–1.1 s | 0.9–1.2 s | |
+| set page: locus (1 Mb, EUR) | 1.4 s | 49, 9.1 | 0.7 s | 0.7 s | |
+
+What this shows (the slow paths slices 3–5 of [PLAN.md](PLAN.md) must not make worse):
+- **Dictionary pages read whole.** `arrays.parquet`'s `platforms` column has a 5.2 MB dictionary page per row group,
+  and any lookup reads all of it: 4.7 MB of every set-page load (its table's Arrays column) and of SNPchip, which the browser
+  does not keep in its HTTP cache (so a reload reads it again). The same, smaller, for `gtex_eqtl` `pval_nominal`
+  (1.1–1.45 MB) and `gwas` `ci_95_text` (0.7 MB). A release-layout fix: those columns written plain.
+- **ldsc on the main thread.** LDherit, LDcorrelation and LDscore spend 2–5 s of main-thread time; the page cannot
+  respond meanwhile. LDtrait spends 1.5 s even warm.
+- **LDproxy is the largest read** (427 requests, 11.5 MB; was 14 s over a cold edge before the read-path work), and
+  the browser cache serves only a third of it on reload (303 requests go out again).
+- **The set page reads twice LDlink-tabs' bytes for the same answer:** every view also draws the locus beside it
+  (about 5 MB) and fills its table's Arrays column (the 4.7 MB above).
+
+Compute (worker pool, local):
+
+| | |
 |---|---|
-| LDmatrix (8 SNPs) | 0.25–0.4 s |
-| LDpair | 0.1 s |
-| LDproxy (±500 kb) | 1.3 s |
-| LDtrait | 0.74 s |
-| LDexpress | 0.5 s |
-| LDherit / LDcorrelation (chr22 example, EUR) | 3–4 s |
-| LDscore (chr22 example, 1 cM) | 3.5 s |
-
-Over CloudFront (cold edge, from a home connection): LDmatrix 2.7 s, LDpair 1.1 s, LDproxy 14 s (505 requests: the
-`sortedLookup` follow-up below), LDtrait 1.9 s, LDassoc 3.0 s, LDherit 4.1 s, Pyramid 0.9 s.
 | Pyramid 1 Mb EUR, common | 0.22 s on 4 workers |
 | Pyramid 3 Mb ALL, common + low (228 M pairs) | 1.0 s on 8 workers (7.0 s on 1) |
 | Pyramid chrX 2 Mb EUR, common | 0.1 s on 8 workers (0.17–0.24 s before the same-mask path) |
