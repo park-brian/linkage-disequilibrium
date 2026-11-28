@@ -26,6 +26,9 @@ the core gains what the set page uses, each operation tested against the port wh
 1b. **Annotation columns written plain** (`pipeline/annotations/`): `arrays` `platforms`, `gtex_eqtl` `pval_nominal`,
    `gwas` `ci_95_text` without dictionary encoding, so a lookup reads its pages, not a whole dictionary. A release
    change: rebuilt locally, G2 annotations + G3s, then published under `v5/` with the manifest (your OK, as for v3).
+   **Built and checked** (the writer caps dictionaries at 64 KB; decisions.md): six files change, the rest are
+   byte-identical; annotation checks 0 mismatches, G3s 1,488 / 1,488, both app drivers clean; the set page reads
+   10.1 → 4.5 MB. The new files are in `$LD_DATA/scratch_annot_cap/`; not yet in `release_v4` or published.
 2. **Core annotation reads.** `src/core/annotations.js`: genes, recombination, RegulomeDB, FORGEdb, GWAS Catalog,
    GTEx eQTL, arrays, each returning every matching row in file order (by region, position or rsID);
    `src/parity/annotations.js` keeps LDlink's query forms (find_one, `$lookup`) on top of them. Gates: G1, G3s,

@@ -14,6 +14,10 @@ useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 const [root, ...only] = process.argv.slice(2);
 const ZSTD = input => zstdCompressSync(input, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
 const CHUNK = 1_000_000;
+// a dictionary is kept only while its distinct values stay within this many bytes per row group, else the column is
+// written plain: a lookup reads a column's whole dictionary page before any of its pages (the platforms column of
+// arrays had a 5.2 MB one, read on every set-page load; STATUS "Speed")
+const DICTIONARY = 64 << 10;
 const SRC = name => `annot_src/${name}.parquet`;
 
 // column helpers: [name, physical type, options]
@@ -103,7 +107,7 @@ for (const spec of SPECS.filter(s => !only.length || only.includes(s.name))) {
         prev = v; prevTb = tb; prevOrd = o;
       }
     }
-    w.write({ rowGroupSize: CHUNK, pageSize: spec.page,
+    w.write({ rowGroupSize: CHUNK, pageSize: spec.page, dictionarySize: DICTIONARY,
       columnData: spec.cols.map(col => ({ name: col.name, data: c[col.name].map(col.conv),
         ...(col.encoding ? { encoding: col.encoding } : {}),
         columnIndex: !!col.columnIndex, statistics: !!col.columnIndex || !!col.statistics })) });

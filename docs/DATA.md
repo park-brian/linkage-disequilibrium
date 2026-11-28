@@ -11,7 +11,7 @@ A release is a directory of Parquet files plus `manifest.json`, served as static
   the first row for a key is the row LDlink returns. **This is a contract:** the readers return every row for a key in
   file order, and the LDlink ports choose among them (first, last, all), so parity depends on it. A rebuild must keep
   rows of one key in dump order (a stable sort on the key); the genotype files do the same with `vcf_order`.
-- **Compression and indexes:** ZSTD; page indexes on the sort column.
+- **Compression and indexes:** ZSTD; page indexes on the sort column; annotation dictionaries at most 64 KB per row group, else plain (decisions.md).
 - **Metadata:** `source`, `order` and other provenance keys in the key-value metadata.
 - **Builds:** `grch37`, `grch38` and `grch38_high_coverage`. High Coverage uses GRCh38 positions, so its dbSNP and
   annotation files are the `grch38` ones (`src/core/genome.js` `BUILDS`).

@@ -141,3 +141,19 @@ scan pricing stay.
 **Also found:** Node's `fetch` opens more HTTP/2 streams than CloudFront accepts (REFUSED_STREAM) when the read path
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
+
+## Annotation dictionaries capped at 64 KB (2026-11-28, plan slice 1b)
+
+**Context:** a page of a dictionary-encoded column cannot be decoded without the column chunk's dictionary page, so
+every lookup reads that page whole. hyparquet-writer keeps any dictionary that halves the encoded size, however
+large: `arrays` `platforms` had a 5.2 MB one per row group (each array combination a value), read on every set-page
+load and every SNPchip run; `gwas` (`ci_95_text` and others) 0.7 MB; `gtex_eqtl` `pval_nominal` up to 1.45 MB.
+
+**Decision:** `pipeline/annotations/build.js` writes with `dictionarySize: 64 << 10`: a column chunk whose distinct
+values pass 64 KB is written plain. The files under the cap come out byte-identical; the six changed files hold the
+same rows (annotation checks 0 mismatches, snapshot 1,488 / 1,488).
+
+**Cost and gain:** the files grow (arrays 79 → 253 MB, gwas 28 → 49 MB, gtex_eqtl +0.5%); what is read shrinks.
+`bench/annotations.js`, chr22 1 Mb window: arrays 5.0 → 0.39 MB, gwas 1.6 → 0.49 MB, gtex_eqtl unchanged (523 KB).
+In Chromium on the local server: the set page 10.1 → 4.5 MB (pair) and 10.4 → 4.8 MB (matrix), SNPchip 6.8 → 2.3
+MB, LDtrait 6.1 → 5.1 MB.
