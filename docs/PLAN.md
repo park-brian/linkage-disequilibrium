@@ -35,6 +35,10 @@ the core gains what the set page uses, each operation tested against the port wh
    GTEx eQTL, arrays, each returning every matching row in file order (by region, position or rsID);
    `src/parity/annotations.js` keeps LDlink's query forms (find_one, `$lookup`) on top of them. Gates: G1, G3s,
    `npm run verify` (its annotation checks), full G3.
+   **Done** (2026-11-30): `src/core/annotations.js` (`at`, `range`, `genes`, `forgeByRsid`, `table`), the parity reader
+   rebuilt on it with the same interface (143 → 77 lines; the core file 76), `test/annotations.test.js`. G1 40 / 40,
+   the annotation checks 0 mismatches, G3s 1,488 / 1,488, both app drivers clean. Full G3 not run: the ports read the
+   same rows through the same interface, which the snapshot covers.
 3. **The core API the set page needs** (`src/core/ld.js` and neighbours), in three steps, each with tests against
    the ports:
    1. a variant set: resolve a list (rsIDs, coordinates) with a typed status per variant (found, ambiguous, not in

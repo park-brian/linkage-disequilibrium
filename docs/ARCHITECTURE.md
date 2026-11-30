@@ -31,7 +31,7 @@ Two layers ([history/CLEANUP_REVIEW.md](history/CLEANUP_REVIEW.md) §4):
 Dependencies flow one way; core never imports parity:
 
 ```
-core:    source ─► parquet ─► dbsnp, genotypes ◄─ genome, collect          haps ─► ld/kernel (workers load it by path)
+core:    source ─► parquet ─► dbsnp, genotypes, annotations ◄─ genome, collect   haps ─► ld/kernel (workers load it by path)
            │                                                                stats
 parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner ─► annotations ─► ldlink/* (context, common, ports)
                                                                     ldsc/* (regress, munge, l2, panels, log, pandas)
@@ -44,6 +44,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range), `pool`; `coalesce` (reads issued together share Range requests) |
 | `core/collect.js` | `groupBy`, `firstRows` (the first row per key: what a Mongo `find_one` returns) |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
+| `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`, `lastOverlapping`); allele-aware selection (`pickAllele`) |
 | `core/haps.js` | `decodeHaps`: bitset or sparse → bitset (no dependencies, so the kernel stays worker-safe) |
 | `core/ld/kernel.js` | one LD API: `prepare`, `band` (row ranges, masked or unmasked), `tile`, `counts`, `exact`. Backends: `kernel.wasm` (C, scalar popcount) and `kernel_js.js`, with identical results. Masked rows carry a mask class: pairs with identical masks take one popcount |
@@ -53,7 +54,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `parity/resolve.js` | LDlink's resolution on the core reads: `resolveRsids`, `resolveCoords`, `resolveInputs`; the `find_one` / `find` forms `findAt`, `findAllAt`, `findById` |
 | `parity/select.js` | `pickParity`: LDlink's last overlapping row, and its "not biallelic" / "not in 1000G" statuses |
 | `parity/planner.js` | the query planner: resolve inputs (big rsID lists hybrid: a label scan where the manifest prices it lower than direct lookups), select each variant's row; owns the shared file cache (`planner.file`). It fetches no genotype rows |
-| `parity/annotations.js` | LDlink's annotation queries (find_one / find / `$lookup` forms): genes, recombination, RegulomeDB, FORGEdb (by rsID and by position), arrays, GWAS, GTEx eQTL, gene coordinates |
+| `parity/annotations.js` | LDlink's annotation queries on the core reads (find_one = the first row, find, the `$lookup` joins): genes, recombination, RegulomeDB, FORGEdb (by rsID and by position), arrays, GWAS, GTEx eQTL, gene coordinates |
 | `parity/pyfmt.js` | Python-exact formatting: `round`, `'%.nf'`, `str(float)`; C `%g` |
 | `parity/ldsc/` | ldsc, reproduced: regression (`regress`), sumstats munging (`munge`), LD scores (`l2`), the release's panels (`panels`), the log text (`log`), pandas' layouts and numbers (`pandas`) |
 | `parity/ldlink/context.js` | composes planner, genotypes, annotations, dbSNP, panels (from the release unless the caller passes `readPanel`) and kernel for the module ports |

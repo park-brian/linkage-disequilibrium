@@ -32,9 +32,11 @@ strategy for large windows are in [DATA.md](DATA.md) (the release contract) and 
 - the set page (`app/set.html`, the visual work in progress): one variant set, the view chosen by what is held, on
   the parity layer's context and ports.
 
-Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); annotations as core reads
-(they are LDlink's queries in `src/parity/annotations.js`); regions and streamed tiles in the core API; pruning,
-haplotype tables and per-population comparison outside the ports.
+Since then: annotations as core reads (`src/core/annotations.js`: every row, file order; LDlink's queries on top in
+`src/parity/annotations.js`), 2026-11-30.
+
+Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); regions and streamed tiles
+in the core API; pruning, haplotype tables and per-population comparison outside the ports.
 
 - Runtime: browser only. Static Parquet (DATA.md) read with **hyparquet** over HTTP Range; the region view's LD in
   Web Workers. No query server.
