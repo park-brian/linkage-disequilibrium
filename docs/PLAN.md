@@ -48,6 +48,19 @@ the core gains what the set page uses, each operation tested against the port wh
       per-population pair statistics);
    3. traits and eQTLs in LD (LDtrait / LDexpress) on the core annotation reads, and arrays (SNPchip).
    Gates: G1 with the new tests; G3s unchanged (the ports do not move); `verify:app`.
+   **Done** (2026-11-30), the three steps in one change to `src/core/ld.js` (136 → 283 lines): `resolve` (a status
+   per variant, rsIDs looked up together), `region`, `pair` (+ χ², p, the coupled alleles), `matrix` (any size, in
+   blocks of 2^18 pairs; a 1 Mb region of 4,675 variants in 1.7 s on WASM), `proxy` (+ annotation tracks),
+   `haplotypes`, `prune`, `populations`, `traits`, `eqtls`, `arrays`, and `annotations` (the core reads). Every
+   operation takes strings or resolved variants. `test/ld.test.js` checks them against LDpair, LDmatrix, LDhap, SNPclip
+   and LDpop; G1 43 / 43. The ports and the app are untouched (nothing imports `core/ld.js` but its test), so G3s and
+   `verify:app` are unchanged by construction.
+   Found: resolving 2,000 rsIDs takes 5.3 s locally, 3.4 s of it dbSNP point lookups scattered over the rsID index;
+   the planner's hybrid strategy (a genotype label scan where the manifest prices it cheaper) is in the parity layer.
+   Moving it to the core (it is a read strategy, not an LDlink choice) is slice 3b. A matrix holds n² doubles twice
+   (4,675 variants: about 350 MB).
+3b. **The hybrid rsID strategy in the core** (`src/parity/planner.js` → a core resolver the planner and `core/ld.js`
+   share), so large sets resolve as fast as the planner resolves them. Gates: G1, `npm run verify` (planner), G3s.
 4. **The set page on the core API** (with the visual work, which owns `app/set/`): its views call `core/ld.js`
    instead of the ports and the parity context. LDlink's limits and messages leave the set page; the LDlink-tabs
    page keeps the ports. Gates: `verify:app` (a set-page pass added to the driver: every lens, a list over 300

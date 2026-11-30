@@ -16,6 +16,8 @@ import { createLD } from "./core/ld.js";
 const ld = createLD({ root, open, kernel });
 const { r2, dprime, haplotypes } = await ld.pair("rs3", "rs4", { pop: "CEU" }); // build: "grch37" by default
 const { proxies } = await ld.proxy("rs3", { pop: "CEU", window: 500000, minR2: 0.8 });
+const { variants } = await ld.resolve(["rs3", "chr13:32446842", "banana"]); // status "ok" | "bad_input" | …
+const m = await ld.matrix(variants, { pop: "CEU" }); // also haplotypes, prune, populations, traits, eqtls, arrays
 ```
 
 **LDlink's exact output** (a module port: `parity/ldlink/`):

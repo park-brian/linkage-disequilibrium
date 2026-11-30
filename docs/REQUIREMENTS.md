@@ -27,16 +27,18 @@ strategy for large windows are in [DATA.md](DATA.md) (the release contract) and 
   return every matching row (`src/core`, docs/ARCHITECTURE.md);
 - LDlink itself: all thirteen modules reproduced byte for byte, uploads included (`src/parity`, [PARITY.md](PARITY.md));
 - `src/core/ld.js`: pair, matrix and proxy over any variant list with no count limit, numbers and typed errors, the
-  allele-aware row by default;
+  allele-aware row by default (since 2026-11-30 also typed per-variant statuses, haplotypes, pruning, populations,
+  traits, eQTLs and arrays);
 - the region view: an LD pyramid up to 5 Mb under the annotation tracks, on a pool of Web Workers;
 - the set page (`app/set.html`, the visual work in progress): one variant set, the view chosen by what is held, on
   the parity layer's context and ports.
 
-Since then: annotations as core reads (`src/core/annotations.js`: every row, file order; LDlink's queries on top in
-`src/parity/annotations.js`), 2026-11-30.
+Since then (2026-11-30): annotations as core reads (`src/core/annotations.js`: every row, file order; LDlink's
+queries on top in `src/parity/annotations.js`); pruning, haplotype tables, per-population comparison, traits, eQTLs and
+arrays in `core/ld.js`.
 
-Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); regions and streamed tiles
-in the core API; pruning, haplotype tables and per-population comparison outside the ports.
+Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); large sets resolved with the
+planner's hybrid strategy in the core; regions and streamed tiles in the core API.
 
 - Runtime: browser only. Static Parquet (DATA.md) read with **hyparquet** over HTTP Range; the region view's LD in
   Web Workers. No query server.

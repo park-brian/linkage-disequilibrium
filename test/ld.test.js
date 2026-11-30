@@ -1,5 +1,7 @@
 // The core LD API (src/core/ld.js) against the LDlink ports on the release: the same statistics where both pick the
-// same rows (the example SNPs: the allele-aware row is LDlink's row), and its typed errors.
+// same rows (the example SNPs: the allele-aware row is LDlink's row) — pair, matrix, proxy, haplotypes (LDhap),
+// pruning (SNPclip), populations (LDpop) — its typed statuses and errors, and the set reads the ports have no limit-free
+// form of (a blocked matrix, traits, eQTLs and arrays in LD).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -48,4 +50,54 @@ test("core LD API: typed errors", needData, async () => {
   assert.equal(await code(() => ld.pair("rs99999999999", "rs4", { pop: "CEU" })), "not_found");
   assert.equal(await code(() => ld.variant("rs3", "hg19")), "bad_input");
   assert.equal((await ld.variant("chr13:32446842")).rsid, "rs3"); // a coordinate: the row that starts there
+});
+
+test("core LD API: a set resolves with a status per variant; pair statistics as LDpair's", needData, async () => {
+  const { ld, ctx } = await setup();
+  const { ldpair } = await import("../src/parity/ldlink/ldpair.js");
+  const { variants } = await ld.resolve(["rs3", "chr13:32446842", "banana", "rs99999999999", ...EX]);
+  assert.deepEqual(variants.slice(0, 4).map(v => v.status), ["ok", "ok", "bad_input", "not_found"]);
+  assert.ok(variants.slice(4).every(v => v.status === "ok"));
+  const p = await ld.pair(variants[0], "rs4", { pop: "CEU" }), port = (await ldpair(ctx, { var1: "rs3", var2: "rs4", pop: "CEU",
+    build: "grch37" }))[0];
+  assert.equal(p.chi2.toFixed(4), (+port.statistics.chisq).toFixed(4));
+  assert.ok(p.p < 1e-4 && port.statistics.p === "<0.0001");
+  assert.deepEqual(p.correlated.map(([x, y]) => `rs3(${x}) allele is correlated with rs4(${y}) allele`), port.corr_alleles);
+});
+
+test("core LD API: haplotypes, pruning and populations agree with LDhap, SNPclip and LDpop", needData, async () => {
+  const { ld, ctx } = await setup();
+  const { ldhap } = await import("../src/parity/ldlink/ldhap.js");
+  const { snpclip } = await import("../src/parity/ldlink/snpclip.js");
+  const { ldpop } = await import("../src/parity/ldlink/ldpop.js");
+  const h = await ld.haplotypes(EX, { pop: "CEU" }), lh = await ldhap(ctx, { snps: EX, pop: "CEU", build: "grch37" });
+  assert.deepEqual(h.haplotypes.map(x => `${x.alleles.join("_")} ${x.count}`),
+    Object.values(lh.haplotypes).map(x => `${x.Haplotype} ${x.Count}`));
+  const pr = await ld.prune(EX, { pop: "CEU" }), text = (await snpclip(ctx, { snps: EX.join("\n"), pop: "CEU" })).text;
+  const keptPort = text.split("\n").filter(l => l.endsWith("Variant kept.")).map(l => l.split("\t")[0]);
+  assert.deepEqual(pr.kept.map(v => v.input), keptPort);
+  assert.ok(pr.removed.every(x => x.reason === "ld" && x.r2 >= 0.1 && x.by.input === keptPort[0]));
+  const pops = await ld.populations("rs3", "rs4"), table = (await ldpop(ctx, { var1: "rs3", var2: "rs4", pop: "ALL",
+    build: "grch37" })).text.split("\n").slice(1).filter(Boolean).map(l => l.split("\t"));
+  for (const row of table) { // Population Abbrev N freq1 freq2 R2 D' Chisq P
+    const x = pops.find(q => q.pop === row[1]);
+    assert.equal(x.r2.toFixed(4), (+row[5]).toFixed(4), `${row[1]} r2`);
+    assert.equal(x.n, 2 * +row[2], `${row[1]} haplotypes`);
+  }
+});
+
+test("core LD API: a matrix of any size in blocks; traits, eQTLs and arrays in LD", needData, async () => {
+  const { ld } = await setup();
+  const { variants } = await ld.region("22", 30_000_000, 30_300_000);
+  const m = await ld.matrix([...variants, "banana"], { pop: "EUR" }), n = m.variants.length;
+  assert.equal(n, variants.length); assert.deepEqual(m.skipped.map(v => v.status), ["bad_input"]);
+  for (const [i, j] of [[0, n - 1], [3, 7], [n >> 1, n >> 2]]) assert.equal(m.r2[i][j], m.r2[j][i]);
+  const two = await ld.pair(variants[3], variants[7], { pop: "EUR" });
+  assert.ok(Object.is(two.r2, m.r2[3][7]) || Math.abs(two.r2 - m.r2[3][7]) < 1e-12);
+  const traits = await ld.traits("rs4442975", { pop: "CEU", minR2: 0.5 });
+  assert.ok(traits.some(t => t.distance === 0) && traits.every(t => t.r2 >= 0.5 && t.row.trait));
+  const eq = await ld.eqtls("rs4442975", { pop: "CEU", tissues: ["Testis"] });
+  assert.ok(eq.every(x => x.row.tissue === "Testis" && x.tissue === "Testis" && x.r2 >= 0.1));
+  const arr = await ld.arrays(["rs13426489", "banana"]);
+  assert.equal(arr.length, 1); assert.ok(arr[0].platforms.includes("Illumina Infinium OncoArray-500K"));
 });
