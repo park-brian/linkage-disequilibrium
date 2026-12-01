@@ -58,7 +58,9 @@ counted). The edge could not be made cold: the first passes were at most 0.6 s s
 | set page: locus (1 Mb, EUR) | 1.4 s → 1.2 s | 49, 9.1 → 47, 3.2 | 0.7 → 0.4 s | 0.7 → 0.6 s | |
 
 →: after the annotation dictionaries were capped (plan slice 1b, published 2026-11-28); also SNPchip 1.7 → 1.4 s and
-6.3 → 1.7 MB, LDtrait 3.1 → 2.8 s and 5.0 → 4.0 MB, and a reload of these views now reads nothing.
+6.3 → 1.7 MB, LDtrait 3.1 → 2.8 s and 5.0 → 4.0 MB, and a reload of these views now reads nothing. Since the v4 manifest (29 KB instead of
+0.91 MB) and the rsID index in 100,000-row row groups (2026-12-01): LDpair 1.0 s and 1.7 MB, the set page's matrix 1.8 s
+and 3.7 MB, its pair 3.4 MB.
 
 What this shows (the slow paths slices 3–5 of [PLAN.md](PLAN.md) must not make worse):
 - **Dictionary pages read whole** (fixed by slice 1b: dictionaries capped at 64 KB, decisions.md). `arrays.parquet`'s
@@ -86,7 +88,7 @@ Compute (worker pool, local):
 
 | | before the restructure | now |
 |---|---|---|
-| startup (manifest) | 2 requests, 7.15 MB | 1 request, 1.92 MB (0.61 MB gzipped); now 0.91 MB (0.36 MB gzipped): manifest v3, published 2026-11-24 |
+| startup (manifest) | 2 requests, 7.15 MB | 1 request, 1.92 MB (0.61 MB gzipped); 0.91 MB (0.36 MB) as v3, 2026-11-24; now 29 KB (4.4 KB gzipped): v4, 2026-12-01 |
 | LDmatrix (8 SNPs) | 97 requests, 2.70 MB | 62 requests, 2.75 MB |
 | LDproxy rs3 ±500 kb | 886 requests, 12.6 MB | 505 requests, 13.4 MB |
 

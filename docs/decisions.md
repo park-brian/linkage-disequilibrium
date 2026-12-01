@@ -169,10 +169,12 @@ and 4.1 MB against 12.5 and 47.7 MB). The manifest prices nothing, so it drops i
 `core/ld.js` reads three of the index's five columns (the chromosome is the key's; one build's key): direct lookups
 37-40% fewer bytes. Results: one cluster 4.2 MB, five clusters 6.6 MB, scattered 18 MB (direct 16 MB).
 
-**Next, measured but not built:** the rsID index with 100,000-row row groups (`pipeline/dbsnp/build.js` with
+**Then (published 2026-12-01):** the rsID index in 100,000-row row groups (`pipeline/dbsnp/build.js` with
 `LD_ROW_GROUP=100000`; `bench/rsid_index.js` on partitions 0–2): a scattered lookup 41 → 15 KB, a clustered one
-27 → 10 KB, files +4%, footers 7 → 63 KB per partition. 50,000 rows: 13 and 8 KB with footers twice that; 4 KB pages:
-no gain.
+27 → 10 KB, footers 7 → 63 KB per partition, the 32 files 9.984 → 9.989 GB. 50,000 rows: 13 and 8 KB with footers
+twice that; 4 KB pages: no gain. Rebuilt whole, every row compared with the old files (same rows, same order); with
+it the core reads one cluster in 1.9 MB (was 4.2), five clusters 5.3 MB (6.6), a scattered list 8.0 MB (18; direct
+6.2 MB). The old files are at `$LD_DATA/rsid_backup_2026-12-01/`.
 
 ## Annotation dictionaries capped at 64 KB (2026-11-28, plan slice 1b)
 

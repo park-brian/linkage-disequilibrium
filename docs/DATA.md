@@ -34,8 +34,8 @@ reads.
   in the manifest is absent (`exists`).
 - Versions 1–3 also carried row groups (key ranges, index locations, column sizes) for pricing the rsID strategy; seed
   and grow (`src/core/rsids.js`) prices nothing, so v4 drops them (decisions.md). Readers ignore them in older files.
-- release_v4: 29 KB (4.4 KB gzipped) as v4; v3 (published on `v5/` since 2026-11-24) is 0.91 MB (0.36 MB), v2 was
-  1.92 MB (0.61 MB), v1 7.15 MB (1.49 MB). The v2 file is kept at `$LD_DATA/manifest_backup/` (`v5_manifest_published_v2.json`, as it was published), the v1 file at
+- release_v4: 29 KB (4.4 KB gzipped) as v4, published on `v5/` 2026-12-01; v3 was 0.91 MB (0.36 MB), v2 1.92 MB
+  (0.61 MB), v1 7.15 MB (1.49 MB). The v3 file is kept at `$LD_DATA/manifest_backup/release_v4_manifest_v3_2026-12-01.json`. The v2 file is kept at `$LD_DATA/manifest_backup/` (`v5_manifest_published_v2.json`, as it was published), the v1 file at
   `$LD_DATA/release_v4_manifest.v1.json`.
 
 Built by `pipeline/release/manifest.js`.
@@ -70,7 +70,7 @@ Built by `pipeline/release/manifest.js`.
 
 | file | rows | columns | for |
 |---|---|---|---|
-| `rsid/part-NN.parquet` (32, by rsid ≫ 26) | 0.64 B | `rsid`, `ref_rsid`?, `chrom`?, `key37`?, `key38`? | `find_one({id})`: first row per rsID |
+| `rsid/part-NN.parquet` (32, by rsid ≫ 26; 100,000-row row groups, decisions.md) | 0.64 B | `rsid`, `ref_rsid`?, `chrom`?, `key37`?, `key38`? | `find_one({id})`: first row per rsID |
 | `<grch37\|grch38>/chr<N>.parquet` (48) | | `key`, `rsid`, `is_ref`, `type`?, `function`? | `find({chromosome, position})`, all rows per key in dump order |
 | `duplicated_rsids.parquet` | 296,308 | `rsid` | rsIDs with more than one dump doc |
 

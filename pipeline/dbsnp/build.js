@@ -16,14 +16,16 @@ useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
 const [kind, outRoot, ...only] = process.argv.slice(2);
 const ZSTD = input => zstdCompressSync(input, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
-// rows per row group and target page bytes; LD_ROW_GROUP / LD_PAGE_SIZE override them (layout experiments, decisions.md)
-const CHUNK = +(process.env.LD_ROW_GROUP ?? 1_000_000);
+// LD_ROW_GROUP / LD_PAGE_SIZE override a spec's rows per row group and target page bytes (layout experiments)
 const CHROM_NAME = c => (c === 23 ? "X" : c === 24 ? "Y" : c === 25 ? "MT" : String(c));
 
 const SPEC = {
   rsid: {
     src: "dbsnp_dump/sorted_rsid", partKey: "part", dir: "dbsnp/rsid", name: p => `part-${String(p).padStart(2, "0")}.parquet`,
     pageSize: 8 << 10,
+    // 100,000-row row groups: a lookup reads the page indexes of the row group it lands in, so a scattered rsID costs
+    // 15 KB instead of 41 KB with a million rows (decisions.md "Big rsID lists")
+    rowGroup: 100_000,
     schema: [
       { name: "root", num_children: 5 },
       { name: "rsid", type: "INT64", repetition_type: "REQUIRED" },
@@ -43,7 +45,7 @@ const SPEC = {
   },
   pos: build => ({
     src: `dbsnp_dump/sorted_pos${build}`, partKey: "chrom", dir: `dbsnp/grch${build}`, name: p => `chr${CHROM_NAME(+p)}.parquet`,
-    pageSize: 16 << 10,
+    pageSize: 16 << 10, rowGroup: 1_000_000,
     schema: [
       { name: "root", num_children: 5 },
       { name: "key", type: "INT64", repetition_type: "REQUIRED" },
@@ -106,15 +108,16 @@ for (const p of partitions) {
     kvMetadata: [{ key: "source", value: "LDlink mongodump 2023-04 dbsnp (b155); order = (key, dump order) for parity" }] });
   // verify (key, dump ord) order — parity depends on it
   let prevKey = null, prevOrd = null, sorted = true;
-  for (let s = 0; s < total; s += CHUNK) {
-    const c = await readChunk(files, metas, [...spec.columns, "ord"], s, Math.min(s + CHUNK, total));
+  const rows = +(process.env.LD_ROW_GROUP ?? spec.rowGroup);
+  for (let s = 0; s < total; s += rows) {
+    const c = await readChunk(files, metas, [...spec.columns, "ord"], s, Math.min(s + rows, total));
     const keyName = spec.columns[0];
     c[keyName].forEach((v, i) => {
       const b = BigInt(v), o = BigInt(c.ord[i]);
       if (prevKey !== null && (b < prevKey || (b === prevKey && o <= prevOrd))) sorted = false;
       prevKey = b; prevOrd = o;
     });
-    w.write({ columnData: spec.columnData(c), rowGroupSize: CHUNK, pageSize: +(process.env.LD_PAGE_SIZE ?? spec.pageSize) });
+    w.write({ columnData: spec.columnData(c), rowGroupSize: rows, pageSize: +(process.env.LD_PAGE_SIZE ?? spec.pageSize) });
   }
   w.finish();
   if (!sorted) throw new Error(`${outFile}: input not in (key, dump order) — parity depends on it`); // B4: abort, don't just report

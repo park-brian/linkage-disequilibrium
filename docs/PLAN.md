@@ -72,6 +72,9 @@ the core gains what the set page uses, each operation tested against the port wh
 3d. **The rsID index in 100,000-row row groups** (measured, decisions.md): rebuild `dbsnp/rsid/` (33 files, 9.3 GB,
    `LD_ROW_GROUP=100000`), G2 planner + parity, G3s, then publish with the v4 manifest (your OK). Scattered lookups
    about 2.7× fewer bytes.
+   **Done** (2026-12-01): rebuilt (24 min), every row compared with the old files; on a scratch release G1, the
+   planner and parity checks, G3s and both app drivers clean; published to `v5/` with the v4 manifest (staged, then
+   copied into place), CloudFront invalidated, the snapshot over CloudFront 1,488 / 1,488.
 4. **The set page on the core API** (with the visual work, which owns `app/set/`): its views call `core/ld.js`
    instead of the ports and the parity context. LDlink's limits and messages leave the set page; the LDlink-tabs
    page keeps the ports. Gates: `verify:app` (a set-page pass added to the driver: every lens, a list over 300
