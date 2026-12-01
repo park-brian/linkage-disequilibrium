@@ -39,7 +39,8 @@
 // Statuses and LDError codes: bad_input | not_found | ambiguous | not_in_1000g | multiallelic; thrown only:
 // unknown_population | chromosomes_differ.
 import { BUILDS, chromName, keyPos, tierPath } from "./genome.js";
-import { createSource, required } from "./source.js";
+import { createSource, isNotFound, once, required } from "./source.js";
+import { createRsidLocator, expandManifest } from "./rsids.js";
 import { createDbsnp } from "./dbsnp.js";
 import { createGenotypes, candidateRows, pickAllele } from "./genotypes.js";
 import { createAnnotations } from "./annotations.js";
@@ -66,24 +67,40 @@ export function createLD({ root, open, kernel, manifest }) {
   const buildOf = b => { if (!BUILDS[b]) throw new LDError("bad_input", `unknown build ${b}`); return b; };
   const failed = (input, status, message) => ({ input, status, message });
 
-  /** inputs → located { input, rsid, chrom, pos } or a failed variant; the rsIDs looked up together */
+  // the manifest prices the rsID strategy (core/rsids.js); without one, every rsID is looked up directly
+  const priced = once(async () => {
+    let m = manifest;
+    if (!m) try { m = JSON.parse(new TextDecoder().decode(await (await open(`${root}/manifest.json`)).slice(0))); }
+      catch (e) { if (isNotFound(e)) return null; throw e; }
+    return createRsidLocator({ manifest: expandManifest(m), file: source.file });
+  });
+  /** inputs → located { input, rsid, chrom, pos } or a failed variant; the rsIDs located together (core/rsids.js) */
   async function locate(inputs, build) {
     const parsed = inputs.map(x => {
       const s = String(x).trim(), rs = /^rs(\d+)$/i.exec(s), co = /^(?:chr)?([1-9]|1\d|2[0-2]|X|Y):(\d+)$/i.exec(s);
       return co ? { input: s, rsid: null, chrom: co[1].toUpperCase(), pos: Number(co[2]) } : rs ? { input: s, id: rs[1] }
         : failed(s, "bad_input", `${s}: neither an rsID (rs123) nor a coordinate (chr7:12345)`);
     });
-    const ids = parsed.filter(p => p.id).map(p => BigInt(p.id)), docs = ids.length ? await db.byRsid(ids) : new Map();
-    const col = BUILDS[build].dbsnpKey;
-    return parsed.map(p => {
-      if (!p.id) return p;
-      const ds = docs.get(p.id) ?? [], at = [...new Set(ds.filter(d => d[col] != null).map(d => String(d[col])))];
-      if (!at.length) return failed(p.input, "not_found", `${p.input} has no ${build} position in dbSNP`);
-      if (at.length > 1) return { ...failed(p.input, "ambiguous", `${p.input} has ${at.length} positions in dbSNP`), keys: at };
-      const d = ds.find(x => String(x[col]) === at[0]);
+    const at = parsed.flatMap((p, i) => (p.id ? [i] : [])), ids = at.map(i => BigInt(parsed[i].id)), col = BUILDS[build].dbsnpKey;
+    const one = (p, ds) => {
+      const keys = [...new Set(ds.filter(d => d[col] != null).map(d => String(d[col])))];
+      if (!keys.length) return failed(p.input, "not_found", `${p.input} has no ${build} position in dbSNP`);
+      if (keys.length > 1) return { ...failed(p.input, "ambiguous", `${p.input} has ${keys.length} positions in dbSNP`), keys };
+      const d = ds.find(x => String(x[col]) === keys[0]);
       // a merged rsID's alleles are listed under the rsID it was merged into
-      return { input: p.input, rsid: String(d.ref_rsid ?? d.rsid), chrom: chromName(Number(d.chrom)), pos: keyPos(at[0]) };
-    });
+      return { input: p.input, rsid: String(d.ref_rsid ?? d.rsid), chrom: chromName(Number(d.chrom)), pos: keyPos(keys[0]) };
+    };
+    const direct = async idx => {
+      const docs = idx.length ? await db.byRsid(idx.map(k => ids[k])) : new Map();
+      return new Map(idx.map(k => { const p = parsed[at[k]]; return [k, one(p, docs.get(p.id) ?? [])]; }));
+    };
+    const locator = ids.length ? await priced() : null;
+    const { results, labels } = locator ? await locator.locate({ ids, build, tiers: TIERS, direct })
+      : { results: await direct(ids.map((_, k) => k)), labels: new Map() };
+    const out = [...parsed];
+    for (const [k, v] of results) out[at[k]] = v;
+    for (const [k, hit] of labels) out[at[k]] = { input: parsed[at[k]].input, rsid: parsed[at[k]].id, chrom: hit.chrom, pos: hit.pos };
+    return out;
   }
   const described = (input, chrom, r, rsid) => {
     const v = { input, status: "ok", rsid: r.rsid == null ? rsid && `rs${rsid}` : `rs${r.rsid}`, chrom, pos: r.pos, ref: r.ref,

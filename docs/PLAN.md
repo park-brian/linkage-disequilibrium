@@ -61,6 +61,10 @@ the core gains what the set page uses, each operation tested against the port wh
    (4,675 variants: about 350 MB).
 3b. **The hybrid rsID strategy in the core** (`src/parity/planner.js` → a core resolver the planner and `core/ld.js`
    share), so large sets resolve as fast as the planner resolves them. Gates: G1, `npm run verify` (planner), G3s.
+   **Done** (2026-12-01): `src/core/rsids.js` (the strategy, its pricing and `expandManifest`, moved whole); the
+   planner (214 → 99 lines) and `core/ld.js` each pass their own direct lookup. 2,000 rsIDs: 6.0 → 1.8 s in the core,
+   identical results; `test/ld.test.js` checks label scan == direct; G1 44 / 44, the planner and parity checks and G3s
+   unchanged.
 4. **The set page on the core API** (with the visual work, which owns `app/set/`): its views call `core/ld.js`
    instead of the ports and the parity context. LDlink's limits and messages leave the set page; the LDlink-tabs
    page keeps the ports. Gates: `verify:app` (a set-page pass added to the driver: every lens, a list over 300

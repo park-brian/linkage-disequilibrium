@@ -101,3 +101,21 @@ test("core LD API: a matrix of any size in blocks; traits, eQTLs and arrays in L
   const arr = await ld.arrays(["rs13426489", "banana"]);
   assert.equal(arr.length, 1); assert.ok(arr[0].platforms.includes("Illumina Infinium OncoArray-500K"));
 });
+
+test("core LD API: a large rsID list resolves the same through the label scan as directly", needData, async () => {
+  const { ld } = await setup();
+  const { asyncBufferFromFile, cachedAsyncBuffer } = await import("hyparquet");
+  const { jsKernel } = await import("../src/core/ld/kernel.js");
+  const { createLD } = await import("../src/core/ld.js");
+  const open = async p => cachedAsyncBuffer(await asyncBufferFromFile(p));
+  const noManifest = async p => { // without a manifest the core prices nothing: every rsID is looked up directly
+    if (p.endsWith("manifest.json")) throw Object.assign(new Error("not found"), { code: "ENOENT" });
+    return open(p);
+  };
+  const ids = (await ld.region("22", 30_000_000, 30_400_000)).variants.filter(v => v.rsid).slice(0, 400).map(v => v.rsid);
+  const inputs = [...ids.slice(0, 150), "rs3", "rs99999999999", "banana", ...ids.slice(150)];
+  const [a, b] = await Promise.all([ld.resolve(inputs), createLD({ root: RELEASE, open: noManifest, kernel: jsKernel() }).resolve(inputs)]);
+  assert.ok(ids.length >= 300);
+  assert.deepEqual(a.variants.map(v => ({ ...v })), b.variants.map(v => ({ ...v })));
+});
+

@@ -43,6 +43,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv` |
 | `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range), `pool`; `coalesce` (reads issued together share Range requests) |
 | `core/collect.js` | `groupBy`, `firstRows` (the first row per key: what a Mongo `find_one` returns) |
+| `core/rsids.js` | locating a big rsID list cheaply: a sample finds its regions, the genotype rsID labels there answer most of it, the rest go direct, when the manifest prices that cheaper (the caller supplies the direct lookup); `expandManifest` |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`, `lastOverlapping`); allele-aware selection (`pickAllele`) |
@@ -53,7 +54,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `parity/input.js` | LDlink's `firstToken` and `parseCoord` (Python's `strip("chr")`, `split(":")`, `int()`) |
 | `parity/resolve.js` | LDlink's resolution on the core reads: `resolveRsids`, `resolveCoords`, `resolveInputs`; the `find_one` / `find` forms `findAt`, `findAllAt`, `findById` |
 | `parity/select.js` | `pickParity`: LDlink's last overlapping row, and its "not biallelic" / "not in 1000G" statuses |
-| `parity/planner.js` | the query planner: resolve inputs (big rsID lists hybrid: a label scan where the manifest prices it lower than direct lookups), select each variant's row; owns the shared file cache (`planner.file`). It fetches no genotype rows |
+| `parity/planner.js` | the query planner: resolve inputs (big rsID lists through `core/rsids.js`, with LDlink's find_one as the direct lookup), select each variant's row; owns the shared file cache (`planner.file`). It fetches no genotype rows |
 | `parity/annotations.js` | LDlink's annotation queries on the core reads (find_one = the first row, find, the `$lookup` joins): genes, recombination, RegulomeDB, FORGEdb (by rsID and by position), arrays, GWAS, GTEx eQTL, gene coordinates |
 | `parity/pyfmt.js` | Python-exact formatting: `round`, `'%.nf'`, `str(float)`; C `%g` |
 | `parity/ldsc/` | ldsc, reproduced: regression (`regress`), sumstats munging (`munge`), LD scores (`l2`), the release's panels (`panels`), the log text (`log`), pandas' layouts and numbers (`pandas`) |

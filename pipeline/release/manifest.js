@@ -1,17 +1,17 @@
 // Build a manifest for a release directory: the one JSON the client reads first, holding only what it reads:
 //  - every Parquet file's size and footer length, so each footer is one exact Range request and no file needs a size
 //    probe (src/core/source.js);
-//  - the row groups the planner prices its hybrid rsID strategy with (src/parity/planner.js): for the genotype files
+//  - the row groups the hybrid rsID strategy is priced with (src/core/rsids.js): for the genotype files
 //    key range, payload offset index and the label columns' sizes (PRICED_COLUMNS); for the rsID index files key
 //    range and key-column index locations. Stored column-wise.
 // Version 3 drops what nothing reads (v2 also had row counts, column names, key-value metadata, the dbSNP position,
 // annotation and LD score row groups, and per-column sizes of every priced genotype column): 0.91 MB instead of
-// 1.92 MB for release_v4 (0.36 / 0.61 MB gzipped). src/parity/planner.js expandManifest reads v1-v3.
+// 1.92 MB for release_v4 (0.36 / 0.61 MB gzipped). src/core/rsids.js expandManifest reads v1-v3.
 // usage: node pipeline/release/manifest.js <releaseRoot>     → <releaseRoot>/manifest.json
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { parquetMetadataAsync, asyncBufferFromFile } from "hyparquet";
 import { useDataCwd } from "../../tools/config.js";
-import { PRICED_COLUMNS } from "../../src/parity/planner.js";
+import { PRICED_COLUMNS } from "../../src/core/rsids.js";
 useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
 const [root] = process.argv.slice(2);

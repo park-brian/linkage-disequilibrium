@@ -37,8 +37,8 @@ Since then (2026-11-30): annotations as core reads (`src/core/annotations.js`: e
 queries on top in `src/parity/annotations.js`); pruning, haplotype tables, per-population comparison, traits, eQTLs and
 arrays in `core/ld.js`.
 
-Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); large sets resolved with the
-planner's hybrid strategy in the core; regions and streamed tiles in the core API.
+Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); regions and streamed tiles
+in the core API. (Large sets resolve with the hybrid rsID strategy in the core since 2026-12-01.)
 
 - Runtime: browser only. Static Parquet (DATA.md) read with **hyparquet** over HTTP Range; the region view's LD in
   Web Workers. No query server.
