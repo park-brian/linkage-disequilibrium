@@ -42,7 +42,7 @@ import { BUILDS, chromName, keyPos, tierPath } from "./genome.js";
 import { createSource, isNotFound, once, required } from "./source.js";
 import { createRsidLocator, expandManifest } from "./rsids.js";
 import { createDbsnp } from "./dbsnp.js";
-import { createGenotypes, candidateRows, pickAllele } from "./genotypes.js";
+import { createGenotypes, candidateRows, pickAllele, posRange } from "./genotypes.js";
 import { createAnnotations } from "./annotations.js";
 import { decodeHaps } from "./haps.js";
 import { chi2sf1 } from "./stats.js";
@@ -110,15 +110,15 @@ export function createLD({ root, open, kernel, manifest }) {
   /** located variants on one chromosome → resolved variants (their 1000G rows), in input order */
   async function rows(build, chrom, vs) {
     const files = await Promise.all(TIERS.map(async tier => ({ tier, ...(await need(tierPath(build, chrom, tier))) })));
-    const { rows: cand } = await candidateRows(files, vs.map(v => v.pos), { columns: COLUMNS });
+    const { rows: cand, reach } = await candidateRows(files, vs.map(v => v.pos), { columns: COLUMNS }), range = posRange(cand);
     return vs.map(v => {
       if (v.rsid === null) { // a coordinate: the row that starts there
-        const at = cand.filter(r => r.pos === v.pos);
+        const at = range(v.pos, v.pos);
         if (!at.length) return failed(v.input, "not_in_1000g", `${v.input}: no 1000G variant starts there`);
         if (at.length > 1) return failed(v.input, "ambiguous", `${v.input}: ${at.length} 1000G variants start there`);
         return described(v.input, chrom, at[0], null);
       }
-      const s = pickAllele(cand, v.pos, v.rsid);
+      const s = pickAllele(range(v.pos - reach + 1, v.pos), v.pos, v.rsid); // the rows that can overlap it, as the planner
       if (s.status === "ok" || s.status === "ok_split_multiallelic") return described(v.input, chrom, s.row, v.rsid);
       if (s.status === "multiallelic_in_1000g") return failed(v.input, "multiallelic", `${v.input} is a multi-allelic 1000G record`);
       if (s.status === "ambiguous") return failed(v.input, "ambiguous", `${v.input} matches ${s.candidates.length} 1000G rows`);
