@@ -28,22 +28,14 @@ A new release goes to a new prefix (`v6/`) and a new origin path, not over `v5/`
 
 ## manifest.json
 
-Version 3: `{ version: 3, created, files: { <path>: { byteLength, footer: { length }, rowGroups? } } }`: only what the
-client reads.
+Version 4: `{ version: 4, created, files: { <path>: { byteLength, footer: { length } } } }`: only what the client
+reads.
 - Every file opens with its `byteLength` (no size probe) and its footer in one exact Range request. A path that is not
   in the manifest is absent (`exists`).
-- `rowGroups`, for the genotype and rsID index files only (what the planner's hybrid rsID strategy prices), stored
-  column-wise, one array entry per row group: `{ min: [], max: [], payloadOffsetIndex?: [], colBytes?: { <column>: [] },
-  keyIndex?: [] }`.
-  - `min` / `max`: the key column's statistics (`null`: none).
-  - genotype files: `payloadOffsetIndex`, `[offset, length]` of the `haps` offset index; `colBytes`, the compressed
-    bytes of the label columns (`PRICED_COLUMNS` in `src/parity/planner.js`).
-  - rsID index files: `keyIndex`, `[columnIndexOffset, length, offsetIndexOffset, length]` of the key column.
-- `src/parity/planner.js` `expandManifest` turns it back into one object per row group. It also reads version 2 (row
-  groups for every file, row counts, columns, key-value metadata: what `v5/` held until 2026-11-24) and version 1
-  (one object per row group: the bucket's `v4/`).
-- release_v4: 0.91 MB (0.36 MB gzipped), the app's whole startup download; version 2 was 1.92 MB (0.61 MB), version 1
-  7.15 MB (1.49 MB). The v2 file is kept at `$LD_DATA/manifest_backup/` (`v5_manifest_published_v2.json`, as it was published), the v1 file at
+- Versions 1–3 also carried row groups (key ranges, index locations, column sizes) for pricing the rsID strategy; seed
+  and grow (`src/core/rsids.js`) prices nothing, so v4 drops them (decisions.md). Readers ignore them in older files.
+- release_v4: 29 KB (4.4 KB gzipped) as v4; v3 (published on `v5/` since 2026-11-24) is 0.91 MB (0.36 MB), v2 was
+  1.92 MB (0.61 MB), v1 7.15 MB (1.49 MB). The v2 file is kept at `$LD_DATA/manifest_backup/` (`v5_manifest_published_v2.json`, as it was published), the v1 file at
   `$LD_DATA/release_v4_manifest.v1.json`.
 
 Built by `pipeline/release/manifest.js`.

@@ -1,7 +1,7 @@
 // The query planner over a release directory (manifest.json + Parquet files): resolves variant inputs (rsIDs, chr:pos)
-// with LDlink parity and, on request, selects each variant's genotype row. Big rsID lists resolve "hybrid"
-// (core/rsids.js: a sample finds the regions, the genotype rsID labels there answer most of the list, the rest go
-// direct, when the manifest prices that cheaper), the direct lookups being LDlink's find_one (resolve.js). It fetches
+// with LDlink parity and, on request, selects each variant's genotype row. Big rsID lists resolve by seed and grow
+// (core/rsids.js: genotype rsID labels around looked-up seeds answer most of a clustered list), the direct lookups
+// being LDlink's find_one (resolve.js). It fetches
 // no genotype rows itself: the ports read the rows they use (select, ctx.row), and the region view reads windows
 // (windowRows). decisions.md: "The planner fetches no genotype rows for the ports".
 //
@@ -18,10 +18,8 @@ import { firstToken } from "./input.js";
 import { candidateRows, pickAllele, posRange } from "../core/genotypes.js";
 import { pickParity } from "./select.js";
 import { groupBy } from "../core/collect.js";
-import { createRsidLocator, expandManifest, PRICED_COLUMNS } from "../core/rsids.js";
+import { createRsidLocator } from "../core/rsids.js";
 
-// the manifest's format and the rsID strategy are the core's (core/rsids.js); re-exported for the pipeline and callers
-export { expandManifest, PRICED_COLUMNS };
 
 /**
  * @param {string} root release root (path or URL prefix)
@@ -29,14 +27,14 @@ export { expandManifest, PRICED_COLUMNS };
  * @param {{ manifest?: object }} [opts] manifest: the parsed manifest.json, when the caller already has it (browser: fetch)
  */
 export async function openPlanner(root, openFile, { manifest } = {}) {
-  manifest = expandManifest(manifest ?? JSON.parse(new TextDecoder().decode(await (await openFile(`${root}/manifest.json`)).slice(0))));
+  manifest ??= JSON.parse(new TextDecoder().decode(await (await openFile(`${root}/manifest.json`)).slice(0)));
   // one cached { file, metadata } per path: size and footer from the manifest (no size probe, one exact footer read)
   const size = rel => { const f = manifest.files[rel]; return f && { byteLength: f.byteLength, footer: f.footer.length }; };
   const { file: open } = createSource(root, openFile, { size }), need = required(open);
   const resolver = createResolver({ file: rel => (manifest.files[rel] ? open(rel) : Promise.resolve(null)) });
 
   const tierFiles = (build, chrom, tiers) => tiers.map(t => tierPath(build, chrom, t)).filter(p => manifest.files[p]);
-  const locator = createRsidLocator({ manifest, file: open });
+  const locator = createRsidLocator({ file: open, has: rel => !!manifest.files[rel] });
 
   /** rsIDs → positions with LDlink parity; large clustered lists via region scans of the genotype rsID labels */
   async function resolveRsids(rsids, build, tiers, plan, forceRsid) {

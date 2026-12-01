@@ -43,7 +43,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv` |
 | `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range), `pool`; `coalesce` (reads issued together share Range requests) |
 | `core/collect.js` | `groupBy`, `firstRows` (the first row per key: what a Mongo `find_one` returns) |
-| `core/rsids.js` | locating a big rsID list cheaply: a sample finds its regions, the genotype rsID labels there answer most of it, the rest go direct, when the manifest prices that cheaper (the caller supplies the direct lookup); `expandManifest` |
+| `core/rsids.js` | locating a big rsID list cheaply, by seed and grow: look one rsID up, the genotype rsID labels ±1 Mb around it answer the rest of its cluster, repeat; direct once scans stop paying (the caller supplies the direct lookup) |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`, `lastOverlapping`); allele-aware selection (`pickAllele`) |

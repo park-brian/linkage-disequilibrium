@@ -142,6 +142,38 @@ scan pricing stay.
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
 
+## Big rsID lists: seed and grow, three index columns (2026-12-01)
+
+**Context:** the strategy from the restructure looked 32 sampled rsIDs up directly to find a list's regions, scanned
+the genotype rsID labels there, and chose that over direct lookups when the manifest priced it cheaper (the reason
+the manifest carried row groups). The user's observation: rsIDs come in clusters, so grow from them.
+
+**Measured** (`bench/rsid_strategies.js`, bytes as they would go over HTTP; every strategy answered like direct):
+
+| list | direct | sample + price | seed and grow | grow + bracketing |
+|---|---|---|---|---|
+| one cluster, 2,000 in 1 Mb | 75 MB | 7.7 MB | 5.7 MB | 5.7 MB |
+| five clusters, 5 × 200 | 49 MB | 10.5 MB | 7.5 MB | 7.5 MB |
+| scattered, 350 over 22 chromosomes | 26 MB | 30 MB | 28 MB | 28 MB |
+
+Bracketing (an unlabelled rsID between two answered input neighbours, looked for in a dbSNP position scan between
+them) found nothing more; a dbSNP position scan costs 1.6 MB per Mb against 0.25 MB for the labels. Most of what is
+left is the rsID index itself: a direct lookup read about 80 KB, 65 KB of it the page indexes of a million-row row
+group for five columns.
+
+**Decision:** `src/core/rsids.js` grows from seeds: look the first unanswered rsID up, scan the labels ±1 Mb around
+it, repeat; after 2 scans in a row that answer fewer than 16 rsIDs the rest go direct (a scan, about 0.6 MB, pays only
+when it saves more lookups than that; with 4 and 3 a list scattered over two chromosomes cost 28 MB against 22 MB
+direct, now 23 MB; in `verify/data/planner.js`'s scattered case 10.3 MB against 8.7 MB direct, its clustered ones 3.6
+and 4.1 MB against 12.5 and 47.7 MB). The manifest prices nothing, so it drops its row groups (version 4: 29 KB instead of 0.91 MB).
+`core/ld.js` reads three of the index's five columns (the chromosome is the key's; one build's key): direct lookups
+37-40% fewer bytes. Results: one cluster 4.2 MB, five clusters 6.6 MB, scattered 18 MB (direct 16 MB).
+
+**Next, measured but not built:** the rsID index with 100,000-row row groups (`pipeline/dbsnp/build.js` with
+`LD_ROW_GROUP=100000`; `bench/rsid_index.js` on partitions 0–2): a scattered lookup 41 → 15 KB, a clustered one
+27 → 10 KB, files +4%, footers 7 → 63 KB per partition. 50,000 rows: 13 and 8 KB with footers twice that; 4 KB pages:
+no gain.
+
 ## Annotation dictionaries capped at 64 KB (2026-11-28, plan slice 1b)
 
 **Context:** a page of a dictionary-encoded column cannot be decoded without the column chunk's dictionary page, so

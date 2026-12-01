@@ -65,6 +65,13 @@ the core gains what the set page uses, each operation tested against the port wh
    planner (214 → 99 lines) and `core/ld.js` each pass their own direct lookup. 2,000 rsIDs: 6.0 → 1.8 s in the core,
    identical results; `test/ld.test.js` checks label scan == direct; G1 44 / 44, the planner and parity checks and G3s
    unchanged.
+3c. **Seed and grow** (the user's idea; decisions.md "Big rsID lists"). **Done** (2026-12-01): `core/rsids.js`
+   grows from seeds instead of sampling and pricing; `core/ld.js` reads three index columns and picks each row among
+   the rows that can overlap it (2,000 rsIDs 1.8 → 0.47 s); the manifest writer drops the row groups (version 4, 29 KB).
+   Not yet published: the v4 manifest (the app reads v3 as it is).
+3d. **The rsID index in 100,000-row row groups** (measured, decisions.md): rebuild `dbsnp/rsid/` (33 files, 9.3 GB,
+   `LD_ROW_GROUP=100000`), G2 planner + parity, G3s, then publish with the v4 manifest (your OK). Scattered lookups
+   about 2.7× fewer bytes.
 4. **The set page on the core API** (with the visual work, which owns `app/set/`): its views call `core/ld.js`
    instead of the ports and the parity context. LDlink's limits and messages leave the set page; the LDlink-tabs
    page keeps the ports. Gates: `verify:app` (a set-page pass added to the driver: every lens, a list over 300

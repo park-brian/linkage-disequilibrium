@@ -39,8 +39,8 @@
 // Statuses and LDError codes: bad_input | not_found | ambiguous | not_in_1000g | multiallelic; thrown only:
 // unknown_population | chromosomes_differ.
 import { BUILDS, chromName, keyPos, tierPath } from "./genome.js";
-import { createSource, isNotFound, once, required } from "./source.js";
-import { createRsidLocator, expandManifest } from "./rsids.js";
+import { createSource, required } from "./source.js";
+import { createRsidLocator } from "./rsids.js";
 import { createDbsnp } from "./dbsnp.js";
 import { createGenotypes, candidateRows, pickAllele, posRange } from "./genotypes.js";
 import { createAnnotations } from "./annotations.js";
@@ -67,14 +67,9 @@ export function createLD({ root, open, kernel, manifest }) {
   const buildOf = b => { if (!BUILDS[b]) throw new LDError("bad_input", `unknown build ${b}`); return b; };
   const failed = (input, status, message) => ({ input, status, message });
 
-  // the manifest prices the rsID strategy (core/rsids.js); without one, every rsID is looked up directly
-  const priced = once(async () => {
-    let m = manifest;
-    if (!m) try { m = JSON.parse(new TextDecoder().decode(await (await open(`${root}/manifest.json`)).slice(0))); }
-      catch (e) { if (isNotFound(e)) return null; throw e; }
-    return createRsidLocator({ manifest: expandManifest(m), file: source.file });
-  });
-  /** inputs → located { input, rsid, chrom, pos } or a failed variant; the rsIDs located together (core/rsids.js) */
+  const locator = createRsidLocator({ file: source.file, ...(manifest ? { has: rel => !!manifest.files[rel] } : {}) });
+  /** inputs → located { input, rsid, chrom, pos } or a failed variant; the rsIDs located together (core/rsids.js: seed and
+   *  grow over the genotype labels) */
   async function locate(inputs, build) {
     const parsed = inputs.map(x => {
       const s = String(x).trim(), rs = /^rs(\d+)$/i.exec(s), co = /^(?:chr)?([1-9]|1\d|2[0-2]|X|Y):(\d+)$/i.exec(s);
@@ -88,15 +83,15 @@ export function createLD({ root, open, kernel, manifest }) {
       if (keys.length > 1) return { ...failed(p.input, "ambiguous", `${p.input} has ${keys.length} positions in dbSNP`), keys };
       const d = ds.find(x => String(x[col]) === keys[0]);
       // a merged rsID's alleles are listed under the rsID it was merged into
-      return { input: p.input, rsid: String(d.ref_rsid ?? d.rsid), chrom: chromName(Number(d.chrom)), pos: keyPos(keys[0]) };
+      return { input: p.input, rsid: String(d.ref_rsid ?? d.rsid), chrom: chromName(Number(BigInt(keys[0]) / 1_000_000_000n)),
+        pos: keyPos(keys[0]) };
     };
     const direct = async idx => {
-      const docs = idx.length ? await db.byRsid(idx.map(k => ids[k])) : new Map();
+      // three of the index's five columns: the chromosome is the key's, and one build's key is enough (fewer pages)
+      const docs = idx.length ? await db.byRsid(idx.map(k => ids[k]), ["rsid", "ref_rsid", col]) : new Map();
       return new Map(idx.map(k => { const p = parsed[at[k]]; return [k, one(p, docs.get(p.id) ?? [])]; }));
     };
-    const locator = ids.length ? await priced() : null;
-    const { results, labels } = locator ? await locator.locate({ ids, build, tiers: TIERS, direct })
-      : { results: await direct(ids.map((_, k) => k)), labels: new Map() };
+    const { results, labels } = await locator.locate({ ids, build, tiers: TIERS, direct });
     const out = [...parsed];
     for (const [k, v] of results) out[at[k]] = v;
     for (const [k, hit] of labels) out[at[k]] = { input: parsed[at[k]].input, rsid: parsed[at[k]].id, chrom: hit.chrom, pos: hit.pos };

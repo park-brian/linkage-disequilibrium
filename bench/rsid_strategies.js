@@ -1,26 +1,21 @@
 // How to locate a big rsID list (core/rsids.js), measured: bytes and reads (as they would go over HTTP) and wall time
 // for three list shapes — one dense cluster, five clusters on different chromosomes, rsIDs scattered over the genome —
-// and four strategies:
-//   direct   every rsID looked up in the rsID index
-//   sample   today's: 32 sampled rsIDs find the regions, a label scan there, the rest direct (core/rsids.js)
-//   grow     seed and grow: look up the first unanswered rsID, scan the labels ±1 Mb around it, repeat; after
-//            `patience` scans that answer fewer than `minYield` rsIDs, the rest go direct
-//   grow+bracket  grow, then an unlabeled rsID between two answered input neighbours on one chromosome is looked for
-//            in a dbSNP position scan between their positions (position-sorted lists), the rest direct
-// Every strategy must answer like direct (checked). usage: node bench/rsid_strategies.js [--by-file]
+// for every rsID looked up directly against the core's strategy (seed and grow); both must answer alike (checked).
+// Direct lookups read the three columns core/ld.js uses; --all-columns: all five. --by-file: bytes per release file.
+// The comparison that chose seed and grow (against sampling with manifest pricing, and against bracketing unlabelled
+// rsIDs between input neighbours) is in decisions.md.
+// usage: node bench/rsid_strategies.js [--by-file] [--all-columns]
 import { asyncBufferFromFile, cachedAsyncBuffer } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
 import { readFileSync } from "node:fs";
 import { createSource } from "../src/core/source.js";
 import { createDbsnp } from "../src/core/dbsnp.js";
-import { createRsidLocator, expandManifest } from "../src/core/rsids.js";
+import { createRsidLocator } from "../src/core/rsids.js";
 import { createGenotypes } from "../src/core/genotypes.js";
-import { rangeScan, sortedLookup } from "../src/core/parquet.js";
-import { key, keyPos, tierPath } from "../src/core/genome.js";
+import { chromName, keyPos } from "../src/core/genome.js";
 import { RELEASE } from "../tools/config.js";
 
-const manifest = expandManifest(JSON.parse(readFileSync(`${RELEASE}/manifest.json`, "utf8")));
-const TIERS = ["common", "low", "rare"], WINDOW = 1_000_000;
+const manifest = JSON.parse(readFileSync(`${RELEASE}/manifest.json`, "utf8"));
+const TIERS = ["common", "low", "rare"];
 let reads = 0, bytes = 0;
 const byFile = new Map(); // bytes per release file, for --by-file
 const open = async p => {
@@ -42,64 +37,15 @@ const LISTS = {
 };
 
 /** every-doc direct lookup → Map(index → { chrom, pos } | { found: false }) (one doc per non-duplicated rsID) */
-const directOf = (db, list) => async idx => { const d = idx.length ? await db.byRsid(idx.map(i => list[i])) : new Map();
+const COLS = process.argv.includes("--all-columns") ? undefined : ["rsid", "ref_rsid", "key37"]; // core/ld.js reads these three
+const directOf = (db, list) => async idx => { const d = idx.length ? await db.byRsid(idx.map(i => list[i]), COLS) : new Map();
   return new Map(idx.map(i => { const x = (d.get(String(list[i])) ?? []).find(y => y.key37 != null);
-    return [i, x ? { chrom: String(Number(x.chrom) === 23 ? "X" : Number(x.chrom)), pos: keyPos(x.key37) } : { found: false }]; })); };
-async function labels(src, chrom, lo, hi) {
-  const out = new Map();
-  for (const t of TIERS) {
-    const rel = tierPath("grch37", chrom, t); if (!manifest.files[rel]) continue;
-    const { file, metadata } = await src.file(rel);
-    const rows = await rangeScan({ file, metadata, column: "pos", lo, hi, columns: ["pos", "rsid", "rsid_source", "rsid_pos_delta"],
-      compressors });
-    for (const r of rows) if (r.rsid != null && [1, 3, 4].includes(r.rsid_source))
-      out.set(String(r.rsid), { chrom, pos: r.pos + (r.rsid_pos_delta ?? 0) });
-  }
-  return out;
-}
-async function grow(list, { bracket = false, patience = 3, minYield = 4 } = {}) {
-  const { src, db } = fresh(), direct = directOf(db, list), out = new Map(), dupFile = await src.file("dbsnp/duplicated_rsids.parquet");
-  const dups = new Set((await sortedLookup({ ...dupFile, column: "rsid", keys: list, columns: ["rsid"], compressors })).rows
-    .map(r => String(r.rsid)));
-  const pending = list.map((_, i) => i).filter(i => !dups.has(String(list[i]))), scanned = [];
-  let dry = 0;
-  while (pending.length && dry < patience) {
-    const seed = pending.shift(), r = (await direct([seed])).get(seed); out.set(seed, r);
-    if (!r.chrom) continue;
-    if (scanned.some(w => w.chrom === r.chrom && r.pos >= w.lo && r.pos <= w.hi)) continue; // a label it lacks: its window is read
-    const w = { chrom: r.chrom, lo: r.pos - WINDOW, hi: r.pos + WINDOW }; scanned.push(w);
-    const lab = await labels(src, w.chrom, w.lo, w.hi), before = pending.length;
-    for (let k = pending.length - 1; k >= 0; k--) { const hit = lab.get(String(list[pending[k]])); if (hit) { out.set(pending[k], hit);
-      pending.splice(k, 1); } }
-    dry = before - pending.length < minYield ? dry + 1 : 0;
-  }
-  if (bracket && pending.length) { // between answered input neighbours on one chromosome: a dbSNP position scan there
-    const near = i => { let a = i - 1, b = i + 1; while (a >= 0 && !out.get(a)?.chrom) a--;
-      while (b < list.length && !out.get(b)?.chrom) b++;
-      return [out.get(a), out.get(b)]; };
-    const spans = [], left = [];
-    for (const i of pending) { const [a, b] = near(i); if (a && b && a.chrom === b.chrom && Math.abs(b.pos - a.pos) < 50_000)
-      spans.push({ i, chrom: a.chrom, lo: Math.min(a.pos, b.pos), hi: Math.max(a.pos, b.pos) }); else left.push(i); }
-    for (const s of spans) {
-      const f = await src.file(`dbsnp/grch37/chr${s.chrom}.parquet`);
-      const docs = await rangeScan({ ...f, column: "key", lo: key(s.chrom, s.lo), hi: key(s.chrom, s.hi), columns: ["key", "rsid"],
-        compressors });
-      const d = docs.find(x => String(x.rsid) === String(list[s.i]));
-      if (d) out.set(s.i, { chrom: s.chrom, pos: keyPos(d.key) }); else left.push(s.i);
-    }
-    pending.splice(0, pending.length, ...left);
-  }
-  const rest = [...pending, ...list.map((_, i) => i).filter(i => dups.has(String(list[i])))];
-  for (const [i, r] of await direct(rest)) out.set(i, r);
-  return out;
-}
+    return [i, x ? { chrom: chromName(Number(BigInt(x.key37) / 1_000_000_000n)), pos: keyPos(x.key37) } : { found: false }]; })); };
 const STRATEGIES = {
   direct: async list => { const { db } = fresh(); return directOf(db, list)(list.map((_, i) => i)); },
-  sample: async list => { const { src, db } = fresh(), loc = createRsidLocator({ manifest, file: src.file });
+  core: async list => { const { src, db } = fresh(), loc = createRsidLocator({ file: src.file, has: rel => !!manifest.files[rel] });
     const { results, labels: lab } = await loc.locate({ ids: list, build: "grch37", tiers: TIERS, direct: directOf(db, list) });
     return new Map([...results, ...lab]); },
-  grow: list => grow(list),
-  "grow+bracket": list => grow(list, { bracket: true }),
 };
 const same = (a, b) => [...b].every(([i, r]) => (r.chrom ? a.get(i)?.chrom === r.chrom && a.get(i)?.pos === r.pos : !a.get(i)?.chrom));
 for (const [name, list] of Object.entries(LISTS)) {

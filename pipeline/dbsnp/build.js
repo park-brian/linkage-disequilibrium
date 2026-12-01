@@ -16,7 +16,8 @@ useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
 const [kind, outRoot, ...only] = process.argv.slice(2);
 const ZSTD = input => zstdCompressSync(input, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
-const CHUNK = 1_000_000;
+// rows per row group and target page bytes; LD_ROW_GROUP / LD_PAGE_SIZE override them (layout experiments, decisions.md)
+const CHUNK = +(process.env.LD_ROW_GROUP ?? 1_000_000);
 const CHROM_NAME = c => (c === 23 ? "X" : c === 24 ? "Y" : c === 25 ? "MT" : String(c));
 
 const SPEC = {
@@ -113,7 +114,7 @@ for (const p of partitions) {
       if (prevKey !== null && (b < prevKey || (b === prevKey && o <= prevOrd))) sorted = false;
       prevKey = b; prevOrd = o;
     });
-    w.write({ columnData: spec.columnData(c), rowGroupSize: CHUNK, pageSize: spec.pageSize });
+    w.write({ columnData: spec.columnData(c), rowGroupSize: CHUNK, pageSize: +(process.env.LD_PAGE_SIZE ?? spec.pageSize) });
   }
   w.finish();
   if (!sorted) throw new Error(`${outFile}: input not in (key, dump order) — parity depends on it`); // B4: abort, don't just report
