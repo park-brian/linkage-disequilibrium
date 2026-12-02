@@ -31,6 +31,11 @@ fewer lines, no duplicate of a rule, no stale reference, and no exemption from t
    - `app/region.js` times its reads apart from the pyramid, or drops "data ms".
 
    Gates: G1 with the new test; `verify:app` (the Pyramid hash).
+   **Done** (2026-12-02): `createPool({ make, size })` routes replies by message id (the worker echoes it); a worker
+   error rejects only its waiting calls. `test/pool.test.js` runs two pyramids at once over fake workers that answer
+   out of order (the old pool never settled the first run) and a failing share. The region view's "data" is the time
+   until the rows reach the pool (62 ms against 160 ms of LD). G1 47 / 47, the Pyramid hash unchanged, both app
+   drivers clean.
 2. **What no one uses, and what has drifted.**
    - Delete `bench/threads.js` and `bench/ldmatrix_size.js`, and `bench/genotypes.js` unless it is re-dated. Fold
      `bench/app_requests.js` into `bench/live.js`. Fix `bench/planner_modes.js` to use `httpStats` (or archive it).

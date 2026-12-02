@@ -20,7 +20,11 @@ export async function region(ctx, a, width) {
   if (hi - lo > MAX_SPAN) return { error: "Regions up to 5 Mb, please." };
   if (!a.tiers.length) return { error: "Choose at least one MAF tier." };
   const t0 = performance.now();
-  const W = Math.min(1100, Math.max(600, width - 40)), run = (rows, q) => pyramid(rows, q, a.workers > 0 ? { size: a.workers } : {});
+  // "data" is the time until the window's rows reach the pool (the tracks are read meanwhile)
+  let tData = null;
+  const W = Math.min(1100, Math.max(600, width - 40)), run = (rows, q) => {
+    tData = Math.round(performance.now() - t0); return pyramid(rows, q, a.workers > 0 ? { size: a.workers } : {});
+  };
   let res;
   const [, genes, recomb, gwas, eqtl, forge, regulome] = await Promise.all([
     ctx.ld.pyramid(chrom, lo, hi, { pop: join(a.pop), build: a.build, tiers: a.tiers, stat: a.r2_d === "r2" ? "r2" : "dprime",
@@ -32,7 +36,6 @@ export async function region(ctx, a, width) {
   if (res.e?.count) return { error: `${res.e.count.toLocaleString()} variants: narrow the region or the tiers (up to 60,000).` };
   if (res.e) throw res.e;
   if (res.variants.length < 2) return { error: "Fewer than two 1000G variants in this region and tier." };
-  const tData = Math.round(performance.now() - t0) - (res.ms?.wall ?? 0) - (res.ms?.merge ?? 0);
   return { ...res, stat: a.r2_d, chrom, lo, hi, rows: res.variants, labels: res.variants.map(v => v.rsid ?? `${chrom}:${v.pos}`), genes,
     recomb, gwas: gwas.map(r => ({ ...r })), forge, regulome,
     eqtl: { rows: eqtl, tissues: a.tissues.length ? a.tissues.join(", ") : "none chosen" }, tData };
