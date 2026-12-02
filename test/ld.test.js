@@ -113,3 +113,22 @@ test("core LD API: a large rsID list resolves the same through the label scan as
   for (let k = 0; k < inputs.length; k += 30) direct.push(...(await ld.resolve(inputs.slice(k, k + 30))).variants);
   assert.deepEqual(grown.map(v => ({ ...v })), direct.map(v => ({ ...v })));
 });
+
+test("core LD API: a region's pyramid — shares merge to the same pixels, and a pixel holds its pair's LD", needData, async () => {
+  const { ld } = await setup();
+  const { jsKernel } = await import("../src/core/ld/kernel.js");
+  const { pyramid } = await import("../src/core/ld/pyramid.js");
+  const o = { pop: "EUR", maxDist: 200_000, W: 400 }, kernel = jsKernel();
+  const one = await ld.pyramid("22", 30_000_000, 30_400_000, o);
+  const four = await ld.pyramid("22", 30_000_000, 30_400_000, { ...o,
+    run: (rows, q) => pyramid(rows, q, { size: 4, minPairs: 1e4, kernel }) });
+  assert.ok(one.variants.length > 500 && one.pairs > 0 && four.workers > 1);
+  assert.deepEqual([four.pairs, four.W, four.H], [one.pairs, one.W, one.H]);
+  assert.ok(one.grid.every((v, k) => v === four.grid[k] && one.bi[k] === four.bi[k] && one.bj[k] === four.bj[k]), "same pixels");
+  const k = one.grid.reduce((b, v, i) => (v > one.grid[b] ? i : b), 0);
+  const p = await ld.pair(one.variants[one.bi[k]], one.variants[one.bj[k]], o);
+  assert.ok(Math.abs(p.r2 - one.grid[k]) < 1e-6, `pixel ${one.grid[k]} vs pair ${p.r2}`);
+  const code = async f => { try { await f(); return "none"; } catch (e) { return e.code; } };
+  assert.equal(await code(() => ld.pyramid("22", 30_000_000, 30_400_000, { ...o, maxVariants: 10 })), "bad_input");
+});
+

@@ -1,5 +1,6 @@
 // The data an LDlink module port needs, composed from the core: one planner (variant resolution + its file cache),
-// genotype rows, dbSNP find_one lookups, annotation tracks, population panels and kernel preparation.
+// genotype rows, dbSNP find_one lookups, annotation tracks, population panels and kernel preparation; and `ld`, the
+// core LD API (src/core/ld.js) over the same files.
 // Browser-ready apart from `open`, which the caller supplies (node: local files; browser: Range requests). Population
 // panels come from the release (annotations/panels.parquet) unless the caller passes `readPanel`.
 import { openPlanner } from "../planner.js";
@@ -7,6 +8,7 @@ import { createGenotypes } from "../../core/genotypes.js";
 import { createAnnotations } from "../annotations.js";
 import { ldscPanel, ldscCounts, mergeAlleles } from "../ldsc/panels.js";
 import { memo } from "../../core/source.js";
+import { createLD } from "../../core/ld.js";
 
 /**
  * @param {{ root: string, open: (path: string, byteLength?: number) => Promise<AsyncBuffer>, readPanel?: (pop: string) =>
@@ -44,6 +46,8 @@ export async function createContext({ root, open, readPanel, kernel, manifest })
   return { root, planner, kernel, ldscPanel: (pop, need) => ldscPanel(planner.file, pop, need), ldscCounts: () => memo(ldsc, "counts",
     () => ldscCounts(planner.file)),
     mergeAlleles: () => memo(ldsc, "w_hm3", () => mergeAlleles(planner.file)), ...genotypes, ...annotations, popIds, withPrepared,
+    // the core's own LD API (src/core/ld.js) on the same files and cache, for views that want numbers, not LDlink's text
+    ld: createLD({ file: planner.file, kernel, manifest: planner.manifest }),
     dbsnpAt: planner.resolver.findAt, dbsnpById: planner.resolver.findById, dbsnpAllAt: planner.resolver.findAllAt,
       duplicatedRsids: planner.resolver.duplicated };
 }

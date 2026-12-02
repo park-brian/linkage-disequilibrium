@@ -23,7 +23,7 @@
 
 | gate | command | result | last run |
 |---|---|---|---|
-| G1 | `npm test` | 44 / 44 (docs and usage lines, line length, layers, the correctness lint, K5, D1 panels, F1 numpy formatting, the core LD API against the ports, set operations included, the core annotation reads) | 2026-11-30 |
+| G1 | `npm test` | 45 / 45 (docs and usage lines, line length, layers, the correctness lint, K5, D1 panels, F1 numpy formatting, the core LD API against the ports, set operations included, the core annotation reads) | 2026-11-30 |
 | G2 | `npm run verify` | planner, parity (12 checks), annotations (incl. 34,805 range-track rows): 0 differences · kernel vs LDlink math, chr1 and chrX (masked): 0 failures · row selection 22,000 / 22,000 (parity and allele) · ldsc ≤ 3e-14 relative | 2026-11-23 (final code) |
 | G3 | `npm run verify:ldlink` | LDmatrix 30/30 · LDpair 418/429 + 11 tie order (LDlink randomizes ties) · LDpop 537/537 · LDhap 70/70 · LDproxy 57/57 · SNPclip 49/49 · SNPchip 66/66 · LDtrait 55/55 · LDexpress 58/58 · LDassoc 21/21 · sumstats (the upload normalizer) 30/30 · LDherit 36/36 · LDcorrelation 23/24 + 1 degenerate_z (rg = 1, se ≈ 1e-7) · LDscore 26/26, uploads included | 2026-11-26 |
 | G3s | `npm run verify:snapshot` | 1,488 / 1,488 hashes (48 added for uploads, none changed); also in CI over CloudFront; again over CloudFront after the slice 1b files were published | 2026-11-28 |

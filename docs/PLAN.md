@@ -104,6 +104,15 @@ the core gains what the set page uses, each operation tested against the port wh
 5. **Regions in the core API.** The region view's pyramid (`app/region.js`, `app/workers/`) as a core call: a region
    → banded LD aggregated to pixels on the worker pool, streamed, with the tracks from slice 2. Gates: G1 (the
    K tests), the pyramid's figure hash unchanged, slice 1's region timings.
+   **Done** (2026-12-01): `src/core/ld/pyramid.js` (share planning, pixel aggregation and the merge, moved from
+   `app/workers/`) and `ld.pyramid(chrom, lo, hi, { pop, tiers, stat, maxDist, W, maxVariants, run })`; the parity
+   context exposes the core API as `ctx.ld` (the planner's files and cache), and the region view calls
+   `ctx.ld.pyramid` with the worker pool as `run`. The pool's `pyramid(rows, q)` is unchanged (the set page's locus
+   uses it). G1 45 / 45 (four shares give the same pixels; the brightest pixel is its pair's r²), the Pyramid figure
+   hash unchanged, both app drivers clean; local timings unchanged (Pyramid 0.6–0.7 s, the set page's locus medians
+   within 35 ms). Not built: streaming tiles as they finish (the region view draws once), tracks through the core
+   (the view still takes them from the parity context: its FORGEdb / RegulomeDB tracks are LDlink's first row per
+   position).
 
 ## Waits for your OK
 

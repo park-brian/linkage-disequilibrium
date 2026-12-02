@@ -1,4 +1,5 @@
-// The region view (pyramid): the window's data read on the page, LD + pixels in the worker pool.
+// The region view (pyramid): the core's region pyramid (ctx.ld.pyramid: src/core/ld.js, core/ld/pyramid.js) computed in
+// the worker pool, under the annotation tracks read on the page.
 import { pyramid } from "./workers/pool.js";
 import { join } from "./render.js";
 
@@ -19,24 +20,20 @@ export async function region(ctx, a, width) {
   if (hi - lo > MAX_SPAN) return { error: "Regions up to 5 Mb, please." };
   if (!a.tiers.length) return { error: "Choose at least one MAF tier." };
   const t0 = performance.now();
-  const [rows, genes, recomb, gwas, eqtl, smp, ids, forge, regulome] = await Promise.all([
-    ctx.windowRows(a.build, chrom, lo, hi, a.tiers), ctx.genes(a.build, chrom, lo, hi), ctx.recomb(a.build, chrom, lo, hi),
-    ctx.gwas(a.build, chrom, lo, hi), ctx.eqtlRange(a.build, chrom, lo, hi, a.tissues), ctx.samples(a.build, chrom),
-      ctx.popIds(join(a.pop)),
+  const W = Math.min(1100, Math.max(600, width - 40)), run = (rows, q) => pyramid(rows, q, a.workers > 0 ? { size: a.workers } : {});
+  let res;
+  const [, genes, recomb, gwas, eqtl, forge, regulome] = await Promise.all([
+    ctx.ld.pyramid(chrom, lo, hi, { pop: join(a.pop), build: a.build, tiers: a.tiers, stat: a.r2_d === "r2" ? "r2" : "dprime",
+      threshold: a.threshold, maxDist: a.maxDist, W, maxVariants: MAX_VARIANTS, run }).then(r => { res = r; }, e => { res = { e }; }),
+    ctx.genes(a.build, chrom, lo, hi), ctx.recomb(a.build, chrom, lo, hi),
+    ctx.gwas(a.build, chrom, lo, hi), ctx.eqtlRange(a.build, chrom, lo, hi, a.tissues),
     a.scores === "no" ? null : ctx.forgeRange(a.build, chrom, lo, hi), a.scores === "no" ? null : ctx.regulomeRange(a.build, chrom, lo,
       hi)]);
-  const use = rows.filter(r => r.pos >= lo && r.pos <= hi).sort((x, y) => x.pos - y.pos || x.vcf_order - y.vcf_order);
-  if (use.length < 2) return { error: "Fewer than two 1000G variants in this region and tier." };
-  if (use.length > MAX_VARIANTS)
-    return { error: `${use.length.toLocaleString()} variants: narrow the region or the tiers (up to 60,000).` };
-  const tData = Math.round(performance.now() - t0), W = Math.min(1100, Math.max(600, width - 40));
-  const res = await pyramid(use.map(r => ({ pos: r.pos, haps: r.haps, missing: r.missing, male_haploid: r.male_haploid })), {
-    samples: smp.ids.length, haploidMales: [...smp.haploidMales], hapIndexes: smp.ids.flatMap((s, i) => (ids.has(s) ? [2 * i,
-      2 * i + 1] : [])),
-    maxDist: Math.min(a.maxDist, hi - lo), threshold: a.threshold, stat: a.r2_d, W, lo, hi, radius: Math.max(0, Math.min(6,
-      Math.floor(W / use.length / 2))),
-  }, a.workers > 0 ? { size: a.workers } : {});
-  return { ...res, chrom, lo, hi, rows: use, labels: use.map(r => (r.rsid != null ? `rs${r.rsid}` : `${chrom}:${r.pos}`)), genes, recomb,
-    gwas: gwas.map(r => ({ ...r })), forge, regulome,
+  if (res.e?.count) return { error: `${res.e.count.toLocaleString()} variants: narrow the region or the tiers (up to 60,000).` };
+  if (res.e) throw res.e;
+  if (res.variants.length < 2) return { error: "Fewer than two 1000G variants in this region and tier." };
+  const tData = Math.round(performance.now() - t0) - (res.ms?.wall ?? 0) - (res.ms?.merge ?? 0);
+  return { ...res, stat: a.r2_d, chrom, lo, hi, rows: res.variants, labels: res.variants.map(v => v.rsid ?? `${chrom}:${v.pos}`), genes,
+    recomb, gwas: gwas.map(r => ({ ...r })), forge, regulome,
     eqtl: { rows: eqtl, tissues: a.tissues.length ? a.tissues.join(", ") : "none chosen" }, tData };
 }

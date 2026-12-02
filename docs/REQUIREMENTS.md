@@ -37,8 +37,9 @@ Since then (2026-11-30): annotations as core reads (`src/core/annotations.js`: e
 queries on top in `src/parity/annotations.js`); pruning, haplotype tables, per-population comparison, traits, eQTLs and
 arrays in `core/ld.js`.
 
-Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); regions and streamed tiles
-in the core API. (Large sets resolve with the hybrid rsID strategy in the core since 2026-12-01.)
+Open: the views on `core/ld.js` rather than the ports (so LDlink's limits stop applying); streamed pyramid tiles.
+Done since: large sets resolve by seed and grow in the core, and the region pyramid is a core call (`ld.pyramid`),
+both 2026-12-01.
 
 - Runtime: browser only. Static Parquet (DATA.md) read with **hyparquet** over HTTP Range; the region view's LD in
   Web Workers. No query server.

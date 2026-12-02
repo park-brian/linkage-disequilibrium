@@ -49,7 +49,8 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`, `lastOverlapping`); allele-aware selection (`pickAllele`) |
 | `core/haps.js` | `decodeHaps`: bitset or sparse → bitset (no dependencies, so the kernel stays worker-safe) |
 | `core/ld/kernel.js` | one LD API: `prepare`, `band` (row ranges, masked or unmasked), `tile`, `counts`, `exact`. Backends: `kernel.wasm` (C, scalar popcount) and `kernel_js.js`, with identical results. Masked rows carry a mask class: pairs with identical masks take one popcount |
-| `core/ld.js` | the core's own LD API over a variant set of any size: `resolve` (a status per variant), `variant`, `region`, `pair`, `matrix` (in blocks), `proxy` (with annotation tracks), `haplotypes`, `prune`, `populations`, `traits`, `eqtls`, `arrays`; numbers, typed statuses and `LDError`s (`bad_input`, `not_found`, `ambiguous`, `not_in_1000g`, `multiallelic`, `unknown_population`, `chromosomes_differ`), allele-aware rows, no LDlink conventions or limits (`test/ld.test.js` checks it against the ports) |
+| `core/ld/pyramid.js` | a region's LD pyramid: the band split into shares of equal pair counts, each aggregated to pixels (the strongest pair per pixel, deterministic ties), merged by pixel max; dependency-free (workers load it) |
+| `core/ld.js` | the core's own LD API over a variant set of any size: `resolve` (a status per variant), `variant`, `region`, `pyramid`, `pair`, `matrix` (in blocks), `proxy` (with annotation tracks), `haplotypes`, `prune`, `populations`, `traits`, `eqtls`, `arrays`; numbers, typed statuses and `LDError`s (`bad_input`, `not_found`, `ambiguous`, `not_in_1000g`, `multiallelic`, `unknown_population`, `chromosomes_differ`), allele-aware rows, no LDlink conventions or limits (`test/ld.test.js` checks it against the ports) |
 | `core/stats.js` | the shared numerics (`median`, `erfc`, `chi2sf1`, `normPdf`, `normIsf`) and the allele tables ldsc matches with |
 | `parity/input.js` | LDlink's `firstToken` and `parseCoord` (Python's `strip("chr")`, `split(":")`, `int()`) |
 | `parity/resolve.js` | LDlink's resolution on the core reads: `resolveRsids`, `resolveCoords`, `resolveInputs`; the `find_one` / `find` forms `findAt`, `findAllAt`, `findById` |
@@ -64,8 +65,8 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 
 **Rules:**
 - **No Node imports in `src/`.** The only bare imports are `hyparquet` and `hyparquet-compressors`.
-- **The kernel chain** (`core/ld/kernel.js`, `kernel_js.js`, `core/haps.js`) has no package imports, so
-  `app/workers/` can load it without an import map.
+- **The kernel chain** (`core/ld/kernel.js`, `kernel_js.js`, `core/ld/pyramid.js`, `core/haps.js`) has no package
+  imports, so `app/workers/` can load it without an import map.
 - **Data access goes through a caller-supplied `open(path, byteLength?)`** (local files in Node, Range requests in the
   browser; `byteLength` comes from the manifest, so the browser skips its HEAD request). The browser also passes the
   fetched `manifest` to `createContext`.
@@ -87,8 +88,8 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
   - `pyramid.js`: the region view (tracks + pyramid);
   - `locus.js`: LDlink's LDproxy and LDassoc figures (points, recombination, labels, rug, genes).
 - **`workers/`:**
-  - `pyramid.js`: band + pixel aggregation in a worker;
-  - `pool.js`: shares of equal pair counts, merged by pixel max, deterministic ties.
+  - `pyramid.js`: one share of a pyramid (`core/ld/pyramid.js` `pixels`) in a worker;
+  - `pool.js`: `core/ld/pyramid.js` `pyramid` with the shares run in workers (`ctx.ld.pyramid({ run })`).
 
 ## pipeline/: building a release (offline)
 

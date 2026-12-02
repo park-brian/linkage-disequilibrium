@@ -28,6 +28,8 @@
 //   await ld.traits(input, { pop, window, stat, min })  → GWAS Catalog rows at the variant and its proxies, with LD
 //   await ld.eqtls(input, { pop, window, stat, min, tissues }) → GTEx eQTLs there (gene and tissue names joined)
 //   await ld.arrays(set)                               → [{ variant, platforms: [names] }] (genotyping arrays)
+//   await ld.pyramid(chrom, lo, hi, { pop, tiers, stat, maxDist, W, run }) → a region's LD pyramid in pixels (core/ld/
+//                                                       pyramid.js; run: e.g. the app's worker pool)
 //   ld.annotations                                     → the core annotation reads (core/annotations.js)
 // Options: pop "CEU" or "CEU+YRI" (union of panels), build "grch37" (default) | "grch38" | "grch38_high_coverage".
 // r2 / dprime are doubles (NaN when undefined: a monomorphic variant in the population); counts are over the
@@ -47,6 +49,7 @@ import { createGenotypes, candidateRows, pickAllele, posRange } from "./genotype
 import { createAnnotations } from "./annotations.js";
 import { decodeHaps } from "./haps.js";
 import { chi2sf1 } from "./stats.js";
+import { pyramid as drawPyramid } from "./ld/pyramid.js";
 import { groupBy } from "./collect.js";
 
 export class LDError extends Error {
@@ -58,9 +61,11 @@ const COLUMNS = ["pos", "vcf_order", "rsid", "ref", "alt", "multiallelic_source"
 const ROW = Symbol("row"); // a resolved variant's 1000G row (not enumerated: variants print as plain objects)
 const BLOCK = 1 << 18; // pairs per kernel call in a matrix (bounds the per-pair count arrays)
 
-export function createLD({ root, open, kernel, manifest }) {
+/** { root, open, kernel, manifest? }, or { file, kernel, manifest? } to share an opener and its cache (file(rel) →
+ *  { file, metadata } | null, e.g. the planner's: src/parity/ldlink/context.js ctx.ld) */
+export function createLD({ root, open, file, kernel, manifest }) {
   const size = rel => { const f = manifest.files[rel]; return f && { byteLength: f.byteLength, footer: f.footer.length }; };
-  const source = createSource(root, open, manifest ? { exists: rel => !!manifest.files[rel], size } : {});
+  const source = file ? { file } : createSource(root, open, manifest ? { exists: rel => !!manifest.files[rel], size } : {});
   const need = required(source.file), db = createDbsnp(source), geno = createGenotypes(source.file);
   const annotations = createAnnotations(source.file);
   const panels = async () => new Map([...groupBy(await annotations.table("panels"), r => r.pop)].map(([p, xs]) => [p,
@@ -196,6 +201,28 @@ export function createLD({ root, open, kernel, manifest }) {
     annotations,
     async resolve(inputs, { build = "grch37" } = {}) { return { variants: await resolveAll(inputs, buildOf(build)) }; },
     async variant(input, build = "grch37") { return throwIf((await resolveAll([input], buildOf(build)))[0]); },
+    /**
+     * the LD pyramid of [lo, hi]: every pair within maxDist aggregated to W pixels across (core/ld/pyramid.js), over the
+     * region's rows of `tiers`; run(rows, q) computes it (default: in this thread; app/workers/pool.js pyramid: Web
+     * Workers) → { variants (by position), W, H, grid (value per pixel, -1 none), bi, bj (the pixel's pair: variant
+     * indexes), pairs, … }; more than maxVariants rows → LDError bad_input with `count`
+     */
+    async pyramid(chrom, lo, hi, { pop, build = "grch37", tiers = ["common"], stat = "r2", threshold = 0, maxDist = 500_000, W = 800,
+      radius, maxVariants = Infinity, run } = {}) {
+      if (stat !== "r2" && stat !== "dprime") throw new LDError("bad_input", `unknown statistic ${stat} (r2 or dprime)`);
+      const c = String(chrom).replace(/^chr/i, "").toUpperCase();
+      const rows = (await geno.windowRows(buildOf(build), c, lo, hi, tiers)).filter(r => r.pos >= lo && r.pos <= hi)
+        .sort((x, y) => x.pos - y.pos || x.vcf_order - y.vcf_order);
+      if (rows.length > maxVariants)
+        throw new LDError("bad_input", `${rows.length} variants in the region (up to ${maxVariants})`, { count: rows.length });
+      const { samples, haploidMales, hapIndexes } = await population(build, c, pop);
+      const q = { samples, haploidMales: [...haploidMales], hapIndexes, maxDist: Math.min(maxDist, hi - lo), threshold, stat, W, lo, hi,
+        radius: radius ?? Math.max(0, Math.min(6, Math.floor(W / Math.max(1, rows.length) / 2))) };
+      const thin = rows.map(r => ({ pos: r.pos, haps: r.haps, missing: r.missing, male_haploid: r.male_haploid }));
+      const res = rows.length < 2 ? { W, H: 0, grid: new Float32Array(0), bi: new Int32Array(0), bj: new Int32Array(0), pairs: 0 }
+        : await (run ?? ((rs, o) => drawPyramid(rs, o, { kernel })))(thin, q);
+      return { ...res, chrom: c, lo, hi, stat, variants: rows.map(r => described(`chr${c}:${r.pos}`, c, r, null)) };
+    },
     async region(chrom, lo, hi, { build = "grch37", tiers = ["common"] } = {}) {
       const c = String(chrom).replace(/^chr/i, "").toUpperCase();
       return { variants: (await geno.windowRows(buildOf(build), c, lo, hi, tiers)).map(r => described(`chr${c}:${r.pos}`, c, r, null)) };
