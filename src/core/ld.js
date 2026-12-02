@@ -14,9 +14,10 @@
 //                                                       correlated: [[allele a, allele b], …] (the coupled alleles) }
 //   await ld.matrix(set, { pop })                      → { variants, skipped, r2: [[…]], dprime: [[…]] } (no size limit:
 //                                                       computed in blocks; rows are Float64Array views of one buffer)
-//   await ld.proxy(input, { pop, window, minR2, tracks }) → { query, proxies: [{ variant, r2, dprime, distance }] }
-//                                                       (r² ≥ minR2, descending, then nearest); tracks (core/annotations
-//                                                       TRACKS names, e.g. ["gwas"]) add `annotations` per variant
+//   await ld.proxy(input, { pop, window, stat, min, tracks }) → { query, proxies: [{ variant, r2, dprime, distance }] }
+//                                                       (stat "r2" | "dprime" ≥ min (0.1), descending, then nearest);
+//                                                       tracks (core/annotations TRACKS names, e.g. ["gwas"]) add
+//                                                       `annotations` per variant
 //   await ld.haplotypes(set, { pop })                  → { variants (by position), skipped, n, haplotypes: [{ alleles,
 //                                                       count, frequency }] } over whole haplotypes (count descending)
 //   await ld.prune(set, { pop, minR2: 0.1, minMaf: 0.01 }) → { kept, removed: [{ variant, reason: "maf" | "ld", maf,
@@ -24,8 +25,8 @@
 //                                                       every later one with r² ≥ minR2)
 //   await ld.populations(a, b)                         → [{ pop, n, r2, dprime, haplotypes, freq: { a, b } }] for every
 //                                                       population of the release's panels (freq: ALT frequencies)
-//   await ld.traits(input, { pop, window, minR2 })     → GWAS Catalog rows at the variant and its proxies, with LD
-//   await ld.eqtls(input, { pop, window, minR2, tissues }) → GTEx eQTLs there (gene and tissue names joined)
+//   await ld.traits(input, { pop, window, stat, min })  → GWAS Catalog rows at the variant and its proxies, with LD
+//   await ld.eqtls(input, { pop, window, stat, min, tissues }) → GTEx eQTLs there (gene and tissue names joined)
 //   await ld.arrays(set)                               → [{ variant, platforms: [names] }] (genotyping arrays)
 //   ld.annotations                                     → the core annotation reads (core/annotations.js)
 // Options: pop "CEU" or "CEU+YRI" (union of panels), build "grch37" (default) | "grch38" | "grch38_high_coverage".
@@ -164,7 +165,8 @@ export function createLD({ root, open, kernel, manifest }) {
   const one = (p, i, j) => ({ c: kernel.counts(p, [i], [j])[0], e: kernel.exact(p, [i], [j]) });
   const plain = v => ({ rsid: v.rsid ?? null, chrom: v.chrom, pos: v.pos, ref: v.ref, alt: v.alt });
 
-  async function proxy(input, { pop, build = "grch37", window = 500_000, minR2 = 0.1, tracks = [] } = {}) {
+  async function proxy(input, { pop, build = "grch37", window = 500_000, stat = "r2", min = 0.1, tracks = [] } = {}) {
+    if (stat !== "r2" && stat !== "dprime") throw new LDError("bad_input", `unknown statistic ${stat} (r2 or dprime)`);
     const [query] = (await resolveAll([input], buildOf(build))).map(throwIf), q = query[ROW], chrom = query.chrom;
     const self = r => r.pos === q.pos && r.vcf_order === q.vcf_order && r.ref === q.ref && r.alt === q.alt;
     const near = (await geno.windowRows(build, chrom, Math.max(1, q.pos - window), q.pos + window)).filter(r => !self(r));
@@ -172,7 +174,7 @@ export function createLD({ root, open, kernel, manifest }) {
     const m = near.length ? prepared([q, ...near], opts, p => kernel.exact(p, near.map(() => 0), near.map((_, i) => i + 1))) : null;
     const variant = r => ({ rsid: r.rsid == null ? null : `rs${r.rsid}`, chrom, pos: r.pos, ref: r.ref, alt: r.alt });
     const proxies = near.map((r, i) => ({ variant: variant(r), r2: m.r2[i], dprime: m.dprime[i], distance: r.pos - q.pos }))
-      .filter(x => x.r2 >= minR2).sort((x, y) => y.r2 - x.r2 || Math.abs(x.distance) - Math.abs(y.distance));
+      .filter(x => x[stat] >= min).sort((x, y) => y[stat] - x[stat] || Math.abs(x.distance) - Math.abs(y.distance));
     const out = { query, proxies };
     if (tracks.length) { // each track read once, at the query and every proxy
       const ps = [q.pos, ...proxies.map(x => x.variant.pos)], at = await Promise.all(tracks.map(t => annotations.at(t, build, chrom, ps)));

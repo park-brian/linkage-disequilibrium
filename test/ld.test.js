@@ -37,7 +37,9 @@ test("core LD API: pair, matrix and proxy agree with LDpair / LDmatrix on the ex
   }
   const { query, proxies } = await ld.proxy("rs3", { pop: "CEU", window: 100_000 });
   assert.equal(query.rsid, "rs3");
-  assert.ok(proxies.every((x, k) => x.r2 >= 0.1 && (k === 0 || x.r2 <= proxies[k - 1].r2)), "r² ≥ minR2, descending");
+  assert.ok(proxies.every((x, k) => x.r2 >= 0.1 && (k === 0 || x.r2 <= proxies[k - 1].r2)), "r² ≥ min, descending");
+  const byD = (await ld.proxy("rs3", { pop: "CEU", window: 100_000, stat: "dprime", min: 0.9 })).proxies;
+  assert.ok(byD.length && byD.every((x, k) => x.dprime >= 0.9 && (k === 0 || x.dprime <= byD[k - 1].dprime)), "D′ ≥ min, descending");
   assert.equal(proxies.find(x => x.variant.rsid === "rs4")?.r2.toFixed(6), p.r2.toFixed(6));
 });
 
@@ -94,7 +96,7 @@ test("core LD API: a matrix of any size in blocks; traits, eQTLs and arrays in L
   for (const [i, j] of [[0, n - 1], [3, 7], [n >> 1, n >> 2]]) assert.equal(m.r2[i][j], m.r2[j][i]);
   const two = await ld.pair(variants[3], variants[7], { pop: "EUR" });
   assert.ok(Object.is(two.r2, m.r2[3][7]) || Math.abs(two.r2 - m.r2[3][7]) < 1e-12);
-  const traits = await ld.traits("rs4442975", { pop: "CEU", minR2: 0.5 });
+  const traits = await ld.traits("rs4442975", { pop: "CEU", min: 0.5 });
   assert.ok(traits.some(t => t.distance === 0) && traits.every(t => t.r2 >= 0.5 && t.row.trait));
   const eq = await ld.eqtls("rs4442975", { pop: "CEU", tissues: ["Testis"] });
   assert.ok(eq.every(x => x.row.tissue === "Testis" && x.tissue === "Testis" && x.r2 >= 0.1));

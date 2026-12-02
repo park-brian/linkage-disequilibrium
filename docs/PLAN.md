@@ -79,13 +79,33 @@ the core gains what the set page uses, each operation tested against the port wh
    instead of the ports and the parity context. LDlink's limits and messages leave the set page; the LDlink-tabs
    page keeps the ports. Gates: `verify:app` (a set-page pass added to the driver: every lens, a list over 300
    variants, an ambiguous rsID), slice 1's measurements re-run.
+   **Decided** (2026-12-01): the visual session does it, against `core/ld.js` (`const ld = createLD({ root, open,
+   kernel, manifest })`; src/README.md). Each set-page call today and its core form (inputs: strings, or the
+   variants `ld.resolve` returned, so a set is resolved once):
+
+   | `app/set/` today | `core/ld.js` |
+   |---|---|
+   | `set.js:40,50` `ctx.planner.query({ select: "parity" })` + `ctx.row` | `ld.resolve(inputs)`: a status per variant (`ok`, `bad_input`, `not_found`, `ambiguous`, `not_in_1000g`, `multiallelic`) and a message |
+   | `set.js:31` `ctx.windowRows(…, ["common"])` (a region as the set) | `ld.region(chrom, lo, hi)` |
+   | `set.js:20`, `views.js:114` `ctx.withPrepared` + `kernel.counts` | `ld.matrix(set)`, `ld.pair(a, b)` (2×2 table, χ², p, coupled alleles) |
+   | `views.js:152` `ldmatrix` (≤ 300) | `ld.matrix(set)`, no limit; `skipped` lists what was left out |
+   | `views.js:193` `ldhap` (≤ 30) | `ld.haplotypes(set)` |
+   | `views.js:213` `snpclip` | `ld.prune(set, { minR2, minMaf })` |
+   | `ldpair`, `ldpop` | `ld.pair(a, b)`, `ld.populations(a, b)` (every panel) |
+   | `views.js:38` `ldproxy` (`r2_d`) | `ld.proxy(v, { stat: "r2" \| "dprime", min, window, tracks })` |
+   | `views.js:42`, `table.js:105` `ldtrait` | `ld.traits(v, { stat, min, window })` |
+   | `views.js:49-54`, `table.js:105` `ldexpress` per tissue | `ld.eqtls(v, { stat, min, window, tissues })`; the p cut is the caller's (`row.pval_nominal`) |
+   | `views.js:65` `snpchip` + `ctx.platforms` | `ld.arrays(set)` |
+   | `table.js:85` `ctx.regulome`, `ctx.arrays`, `ctx.gwas` | `ld.annotations.at("regulome", …)`, `ld.arrays(set)`, `ld.annotations.range("gwas", …)` |
+
+   Not in the core yet: the locus figure (`locus.js:24-41, 117`: window rows, tracks, the population's samples for
+   the pyramid workers), which is slice 5; and the "LDlink text" downloads, which are the ports' output (keep the
+   ports for them, or drop them from the set page).
 5. **Regions in the core API.** The region view's pyramid (`app/region.js`, `app/workers/`) as a core call: a region
    → banded LD aggregated to pixels on the worker pool, streamed, with the tracks from slice 2. Gates: G1 (the
    K tests), the pyramid's figure hash unchanged, slice 1's region timings.
 
 ## Waits for your OK
 
-- Slice 4: how the work splits with the visual session (who edits `app/set/`; this plan assumes the visual work
-  does, against the API of slice 3).
 - Still open: the published verifier reports under `ldlink-parquet/v5/`; the bucket's `v2/`–`v4/` (94 GB); the pipeline
   gate's scratch output (about 200 MB); about 870 GB of regenerable intermediates in `$LD_DATA`.
