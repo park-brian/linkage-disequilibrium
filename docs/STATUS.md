@@ -1,6 +1,6 @@
 # Status
 
-**Updated:** 2026-11-27 · **branch:** `restructure` (the live site's `origin/main` plus the cleanup's commits, not pushed) · **release:** `release_v4` · **live:** https://park-brian.github.io/linkage-disequilibrium/ (data: https://d2x2yo644ey89o.cloudfront.net)
+**Updated:** 2026-12-02 · **branch:** `restructure` (the live site's `origin/main` plus the cleanup's commits, not pushed) · **release:** `release_v4` · **live:** https://park-brian.github.io/linkage-disequilibrium/ (data: https://d2x2yo644ey89o.cloudfront.net)
 
 ## What works
 
@@ -62,7 +62,7 @@ counted). The edge could not be made cold: the first passes were at most 0.6 s s
 0.91 MB) and the rsID index in 100,000-row row groups (2026-12-01): LDpair 1.0 s and 1.7 MB, the set page's matrix 1.8 s
 and 3.7 MB, its pair 3.4 MB.
 
-What this shows (the slow paths slices 3–5 of [PLAN.md](PLAN.md) must not make worse):
+What this shows (the slow paths slices 3–5 of [history/PLAN_2026-11-27.md](history/PLAN_2026-11-27.md) were not to make worse):
 - **Dictionary pages read whole** (fixed by slice 1b: dictionaries capped at 64 KB, decisions.md). `arrays.parquet`'s
   `platforms` column had a 5.2 MB dictionary page per row group,
   and any lookup reads all of it: 4.7 MB of every set-page load (its table's Arrays column) and of SNPchip, which the browser
@@ -95,6 +95,13 @@ Compute (worker pool, local):
 The cuts: no HEAD per file (sizes from the manifest), one exact footer read per file (the resolver had its own 64 KB
 read), reads issued together share Range requests (`coalesce`, 16 KB gap: −24% requests for +9% bytes on LDproxy),
 and rsIDs with an unknown doc position try the VCF POS before the rsID index (LDproxy: 88 → 74 index lookups).
+
+## Done: the one module on the core ([history/PLAN_2026-11-27.md](history/PLAN_2026-11-27.md), outcome at its end)
+
+Annotations, variant sets of any size and the region pyramid as core calls (`src/core/annotations.js`, `ld.js`,
+`ld/pyramid.js`; `ctx.ld`); big rsID lists by seed and grow on a re-laid rsID index; annotation dictionaries capped;
+manifest v4 (29 KB). The set page's move onto it is the visual session's. Next: [PLAN.md](PLAN.md), from
+[history/REVIEW_2026-12-02.md](history/REVIEW_2026-12-02.md).
 
 ## Done: the cleanup ([history/CLEANUP_PLAN.md](history/CLEANUP_PLAN.md), outcome at its end; the review it came from: [history/CLEANUP_REVIEW.md](history/CLEANUP_REVIEW.md))
 
