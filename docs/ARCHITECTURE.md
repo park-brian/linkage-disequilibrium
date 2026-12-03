@@ -31,8 +31,9 @@ Two layers ([history/CLEANUP_REVIEW.md](history/CLEANUP_REVIEW.md) §4):
 Dependencies flow one way; core never imports parity:
 
 ```
-core:    source ─► parquet ─► dbsnp, genotypes, annotations ◄─ genome, collect   haps ─► ld/kernel (workers load it by path)
-           │                                                                stats
+core:    util, genome ─► source ─► parquet ─► dbsnp, genotypes, annotations, rsids ─► variants, population ─► ld
+         haps ─► ld/kernel, ld/pyramid (workers load them by path)
+         stats
 parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner ─► annotations ─► ldlink/* (context, common, ports)
                                                                     ldsc/* (regress, munge, l2, panels, log, pandas)
 ```
@@ -40,17 +41,20 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | module | one line |
 |---|---|
 | `core/genome.js` | chromosome codes and names, genome keys, the `BUILDS` table, tier paths |
-| `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv` |
-| `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range), `pool`; `coalesce` (reads issued together share Range requests) |
-| `core/collect.js` | `groupBy`, `firstRows` (the first row per key: what a Mongo `find_one` returns) |
-| `core/rsids.js` | locating a big rsID list cheaply, by seed and grow: look one rsID up, the genotype rsID labels ±1 Mb around it answer the rest of its cluster, repeat; direct once scans stop paying (the caller supplies the direct lookup) |
+| `core/util.js` | `memo` / `once` (promises that forget a failure), `pool` (bounded concurrency), `groupBy` |
+| `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv`; `createSource({ manifest })` takes sizes and membership from it |
+| `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range); `cached`, `coalesce` (reads issued together share Range requests) |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
+| `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`); allele-aware selection (`pickAllele`) |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
-| `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`, `lastOverlapping`); allele-aware selection (`pickAllele`) |
+| `core/rsids.js` | locating a big rsID list cheaply, by seed and grow: look one rsID up, the genotype rsID labels ±1 Mb around it answer the rest of its cluster, repeat; direct once scans stop paying (the caller supplies the direct lookup) |
+| `core/errors.js` | `LDError`: the codes a caller branches on (a variant's statuses; `unknown_population`, `chromosomes_differ`) |
+| `core/variants.js` | inputs → located (dbSNP; big lists through `rsids.js`) → each variant's 1000G row (`pickAllele` in its overlap window) → `{ input, status, … }`; `resolve`, `set` (one chromosome), `two` |
+| `core/population.js` | a population's haplotypes as kernel options (`kernelOptions`, shared with the parity context), `prepared` (prepare … use … reset), the release's panels |
 | `core/haps.js` | `decodeHaps`: bitset or sparse → bitset (no dependencies, so the kernel stays worker-safe) |
 | `core/ld/kernel.js` | one LD API: `prepare`, `band` (row ranges, masked or unmasked), `tile`, `counts`, `exact`. Backends: `kernel.wasm` (C, scalar popcount) and `kernel_js.js`, with identical results. Masked rows carry a mask class: pairs with identical masks take one popcount |
 | `core/ld/pyramid.js` | a region's LD pyramid: the band split into shares of equal pair counts, each aggregated to pixels (the strongest pair per pixel, deterministic ties), merged by pixel max; dependency-free (workers load it) |
-| `core/ld.js` | the core's own LD API over a variant set of any size: `resolve` (a status per variant), `variant`, `region`, `pyramid`, `pair`, `matrix` (in blocks), `proxy` (with annotation tracks), `haplotypes`, `prune`, `populations`, `traits`, `eqtls`, `arrays`; numbers, typed statuses and `LDError`s (`bad_input`, `not_found`, `ambiguous`, `not_in_1000g`, `multiallelic`, `unknown_population`, `chromosomes_differ`), allele-aware rows, no LDlink conventions or limits (`test/ld.test.js` checks it against the ports) |
+| `core/ld.js` | the core's own LD API over a variant set of any size, on `variants.js` and `population.js`: `resolve`, `variant`, `region`, `pyramid`, `pair`, `matrix` (in blocks), `proxy` (with annotation tracks), `haplotypes`, `prune`, `populations`, `traits`, `eqtls`, `arrays`; numbers, typed statuses and `LDError`s (`bad_input`, `not_found`, `ambiguous`, `not_in_1000g`, `multiallelic`, `unknown_population`, `chromosomes_differ`), allele-aware rows, no LDlink conventions or limits (`test/ld.test.js` checks it against the ports) |
 | `core/stats.js` | the shared numerics (`median`, `erfc`, `chi2sf1`, `normPdf`, `normIsf`) and the allele tables ldsc matches with |
 | `parity/input.js` | LDlink's `firstToken` and `parseCoord` (Python's `strip("chr")`, `split(":")`, `int()`) |
 | `parity/resolve.js` | LDlink's resolution on the core reads: `resolveRsids`, `resolveCoords`, `resolveInputs`; the `find_one` / `find` forms `findAt`, `findAllAt`, `findById` |

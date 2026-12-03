@@ -7,8 +7,9 @@ import { openPlanner } from "../planner.js";
 import { createGenotypes } from "../../core/genotypes.js";
 import { createAnnotations } from "../annotations.js";
 import { ldscPanel, ldscCounts, mergeAlleles } from "../ldsc/panels.js";
-import { memo } from "../../core/source.js";
+import { memo } from "../../core/util.js";
 import { createLD } from "../../core/ld.js";
+import { kernelOptions as optionsOf, prepared } from "../../core/population.js";
 
 /**
  * @param {{ root: string, open: (path: string, byteLength?: number) => Promise<AsyncBuffer>, readPanel?: (pop: string) =>
@@ -23,13 +24,12 @@ export async function createContext({ root, open, readPanel, kernel, manifest })
   async function popIds(pop) {
     return memo(panels, pop, async () => new Set((await Promise.all(pop.split("+").map(readPanel))).flat()));
   }
-  /** the kernel options for rows (possibly from several chromosomes, same sample order) over a population */
+  /** the kernel options for rows over a population: core/population.js kernelOptions, with LDlink's rules on top (rows
+   *  may come from several chromosomes, with the same sample order; an unknown population has no samples) */
   async function kernelOptions(build, rows, pop) {
     const chroms = [...new Set(rows.map(r => r.chrom))], ss = await Promise.all(chroms.map(c => genotypes.samples(build, c)));
     if (ss.some(s => s.ids.join() !== ss[0].ids.join())) throw new Error("sample order differs between chromosomes");
-    const ids = await popIds(pop), haploidMales = new Set(ss.flatMap(s => [...s.haploidMales]));
-    const hapIndexes = ss[0].ids.flatMap((s, i) => (ids.has(s) ? [2 * i, 2 * i + 1] : []));
-    return { samples: ss[0].ids.length, haploidMales, hapIndexes };
+    return optionsOf({ ids: ss[0].ids, haploidMales: new Set(ss.flatMap(s => [...s.haploidMales])) }, await popIds(pop));
   }
   /**
    * rows prepared for the kernel over a population → use(p, opts), whose result is returned; the kernel is reset after.
@@ -38,8 +38,8 @@ export async function createContext({ root, open, readPanel, kernel, manifest })
    * the panel (the async part) comes first; prepare, use and reset then run without yielding.
    */
   async function withPrepared(build, rows, pop, use) {
-    const opts = await kernelOptions(build, rows, pop), p = kernel.prepare(rows, opts);
-    try { return use(p, opts); } finally { kernel.reset(); }
+    const opts = await kernelOptions(build, rows, pop);
+    return prepared(kernel, rows, opts, p => use(p, opts));
   }
   // LD score panels and the HapMap3 list for the LDscore family, read once each (src/parity/ldsc/panels.js)
   const ldsc = new Map();

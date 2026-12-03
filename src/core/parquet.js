@@ -2,16 +2,7 @@
 // path (matchRows: row-group statistics, the key column's page index, then each column on its own pages), plus the
 // AsyncBuffer wrappers the app reads the release through (cached, coalesce).
 import { parquetRead, readColumnIndex, readOffsetIndex } from "hyparquet";
-import { memo } from "./source.js";
-
-/** Run async tasks with at most `limit` in flight (bounds memory; browsers cap concurrent requests anyway). */
-export async function pool(items, limit, fn) {
-  const out = new Array(items.length); let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); }
-  }));
-  return out;
-}
+import { memo, pool } from "./util.js";
 
 /** Absolute row number of each returned row (rows are returned in file order). */
 export const ROW = Symbol("row");

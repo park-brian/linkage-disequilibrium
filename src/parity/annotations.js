@@ -3,8 +3,14 @@
 // joins (inner, every match). The shapes are what the ports and the app read.
 import { createAnnotations as createCore } from "../core/annotations.js";
 import { BUILDS } from "../core/genome.js";
-import { once } from "../core/source.js";
-import { firstRows, groupBy } from "../core/collect.js";
+import { groupBy, once } from "../core/util.js";
+
+/** rows in file order → Map(String(row[column]) → the first row with that key): what a Mongo find_one returns */
+function firstRows(rows, column) {
+  const m = new Map();
+  for (const r of rows) { const k = String(r[column]); if (!m.has(k)) m.set(k, r); }
+  return m;
+}
 
 /** over a source's file(rel) → { file, metadata } (e.g. planner.file) */
 export function createAnnotations(file) {

@@ -9,8 +9,8 @@ import { parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { rangeScan, sortedLookup } from "./parquet.js";
 import { BUILDS, key as gkey, keyPos } from "./genome.js";
-import { once, required } from "./source.js";
-import { groupBy } from "./collect.js";
+import { required } from "./source.js";
+import { groupBy, once } from "./util.js";
 
 /** per-build position tracks: file name and the columns read by default */
 export const TRACKS = {

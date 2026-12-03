@@ -5,7 +5,7 @@
 //                                    first `id == ref_id` doc (a warning when several), else the first doc
 import { BUILDS, chromName, key as gkey, keyPos } from "../core/genome.js";
 import { createDbsnp } from "../core/dbsnp.js";
-import { groupBy } from "../core/collect.js";
+import { groupBy } from "../core/util.js";
 import { firstToken, parseCoord } from "./input.js";
 
 /** createResolver(source) or createResolver(root, openFile, { exists }) (createDbsnp's arguments) */

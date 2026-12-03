@@ -73,6 +73,14 @@ fewer lines, no duplicate of a rule, no stale reference, and no exemption from t
 
    Gates: G1 (`test/ld.test.js` covers every call), `npm run verify` (planner, parity, annotations, select), G3s,
    both app drivers.
+   **Done** (2026-12-03): `core/ld.js` 324 → 233 lines, beside `variants.js` (inputs → rows, 110), `population.js` (36,
+   whose `kernelOptions` and `prepared` the parity context now uses) and `errors.js`; `util.js` holds memo / once / pool /
+   groupBy and `collect.js` is gone (`firstRows` lives in the parity reader that uses it); `lastOverlapping` moved to
+   `parity/select.js` and `pickAllele` lost its unread `parity` field; `createSource({ manifest })` replaced two copies.
+   One name per meaning in the API (`describe` / `brief`, `GENOTYPE`, `rowsOn`, `pairOf`, `statOf`, `chromOf`). Kept as
+   they are, with reasons: `cached` / `coalesce` stay in `parquet.js` (the set page imports them there), `createDbsnp`'s
+   two signatures (the verifiers use the second), and `rsids.js`'s own duplicate lookup (`dbsnp.duplicated()` reads the
+   whole 374 KB file). G1 48 / 48, `npm run verify` clean, G3s 1,488 / 1,488, both app drivers clean.
 4. **The parity layer reads in order.**
    - The planner becomes `variants.js`: `resolve.js`'s input chain with the core locator injected. That leaves one
      input chain and one rsID-digit parser; the `"allele"` mode goes, and `plan` stays as verify telemetry.

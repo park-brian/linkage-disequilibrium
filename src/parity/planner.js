@@ -17,7 +17,7 @@ import { tierPath } from "../core/genome.js";
 import { firstToken } from "./input.js";
 import { candidateRows, pickAllele, posRange } from "../core/genotypes.js";
 import { pickParity } from "./select.js";
-import { groupBy } from "../core/collect.js";
+import { groupBy } from "../core/util.js";
 import { createRsidLocator } from "../core/rsids.js";
 
 
@@ -28,10 +28,10 @@ import { createRsidLocator } from "../core/rsids.js";
  */
 export async function openPlanner(root, openFile, { manifest } = {}) {
   manifest ??= JSON.parse(new TextDecoder().decode(await (await openFile(`${root}/manifest.json`)).slice(0)));
-  // one cached { file, metadata } per path: size and footer from the manifest (no size probe, one exact footer read)
-  const size = rel => { const f = manifest.files[rel]; return f && { byteLength: f.byteLength, footer: f.footer.length }; };
-  const { file: open } = createSource(root, openFile, { size }), need = required(open);
-  const resolver = createResolver({ file: rel => (manifest.files[rel] ? open(rel) : Promise.resolve(null)) });
+  // one cached { file, metadata } per path, sized from the manifest (no size probe, one exact footer read); a file the
+  // manifest does not list is absent, with no request
+  const { file: open } = createSource(root, openFile, { manifest }), need = required(open);
+  const resolver = createResolver({ file: open });
 
   const tierFiles = (build, chrom, tiers) => tiers.map(t => tierPath(build, chrom, t)).filter(p => manifest.files[p]);
   const locator = createRsidLocator({ file: open, has: rel => !!manifest.files[rel] });

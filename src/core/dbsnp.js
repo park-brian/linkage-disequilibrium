@@ -8,8 +8,8 @@
 import { parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { sortedLookup } from "./parquet.js";
-import { createSource, once } from "./source.js";
-import { groupBy } from "./collect.js";
+import { createSource } from "./source.js";
+import { groupBy, once } from "./util.js";
 
 const partOf = id => Number(BigInt(id) >> 26n);
 const partPath = p => `dbsnp/rsid/part-${String(p).padStart(2, "0")}.parquet`;
