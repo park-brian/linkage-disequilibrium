@@ -88,7 +88,7 @@ for (const [build, f] of Object.entries(TEST_VECTORS)) {
       report[`inputs_${build}_${who}`] = { cases: inputs.length, found: want.filter(w => w.found).length,
         warnings: want.filter(w => w.warning).length, mismatches: bad.length, examples: bad.slice(0, 5) };
     }
-    // LDmatrix's own gate (module logic, ROADMAP Phase C): found inputs it would still reject
+    // LDmatrix's own gate (module logic): found inputs it would still reject
     report[`inputs_${build}_ldmatrix_gate_rejects`] = want.filter(w => w.found && !w.ldmatrix_gate).map(w => w.input).slice(0, 20);
   }
 }

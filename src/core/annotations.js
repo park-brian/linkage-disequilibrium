@@ -24,7 +24,7 @@ export const TRACKS = {
   arrays: { file: "arrays", columns: ["platforms"] },
 };
 /** reference tables, read whole once each */
-export const TABLES = { platforms: ["platform", "code"], panels: ["pop", "sample"], gtex_tissues: ["tissueSiteDetailId",
+const TABLES = { platforms: ["platform", "code"], panels: ["pop", "sample"], gtex_tissues: ["tissueSiteDetailId",
   "tissueSiteDetail"], gtex_genes: ["gene_id_v26", "gene_name_v26", "ncbi_id"], gene_names: null };
 /** refGene rows are keyed by txStart; the longest human transcript (DMD) is about 2.2 Mb */
 const MAX_TRANSCRIPT = 2_500_000;

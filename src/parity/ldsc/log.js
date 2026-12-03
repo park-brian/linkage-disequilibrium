@@ -3,7 +3,7 @@
 import { pyStr, pyRound } from "../pyfmt.js";
 
 const VERSION = "3.0.1";
-export const MASTHEAD = "*********************************************************************\n" +
+const MASTHEAD = "*********************************************************************\n" +
   "* LD Score Regression (LDSC)\n" + `* Version ${VERSION}\n` + "* (C) 2014-2019 Brendan Bulik-Sullivan and Hilary Finucane\n" +
   "* Broad Institute of MIT and Harvard / MIT Department of Mathematics\n" + "* GNU General Public License v3\n" +
   "*********************************************************************\n";

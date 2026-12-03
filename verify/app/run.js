@@ -6,32 +6,21 @@
 // and later runs fail on a changed figure (a refactor of app/views must not change a pixel).
 // --data <url> reads the release from that URL (the app's ?data=; e.g. CloudFront in CI) instead of the dev server's.
 // usage: node verify/app/run.js [--port 8099] [--data <url>] [--headed] [--save] [view...]      (npm run verify:app)
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
 import { REPO, DATA } from "../../tools/config.js";
+import { TABS as VIEWS, parseArgs, serve, browserPage } from "./browser.js";
 
-const args = process.argv.slice(2), port = args.includes("--port") ? +args[args.indexOf("--port") + 1] : 8099;
-const data = args.includes("--data") ? args[args.indexOf("--data") + 1] : null;
-const pick = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--port" && args[i - 1] !== "--data");
-// each view's default form, run once; extra hash inputs where the default is not a run (LDassoc's example is opt-in)
-const VIEWS = { Pyramid: "", LDmatrix: "", LDpair: "", LDpop: "", LDhap: "", LDproxy: "", SNPclip: "", SNPchip: "", LDtrait: "",
-  LDexpress: "", LDassoc: "example=yes", LDherit: "", LDcorrelation: "", LDscore: "" };
+const args = parseArgs(["--port", "--data"]), port = +args.opt("--port", 8099), data = args.opt("--data", null), pick = args.rest;
 const FIGURE = new Set(["Pyramid", "LDmatrix", "LDproxy", "LDassoc"]); // views that draw a canvas
 
-const server = spawn(process.execPath, [join(REPO, "tools/serve.js"), String(port), ...(data ? ["--no-release"] : [])],
-  { stdio: ["ignore", "pipe", "inherit"] });
-await new Promise((ok, bad) => { server.stdout.once("data", ok); server.once("exit", c => bad(new Error(`serve.js exited (${c})`))); });
-const base = `http://127.0.0.1:${port}`, problems = [], results = [];
-const browser = await chromium.launch({ headless: !args.includes("--headed") });
+const server = await serve(port, data), base = `http://127.0.0.1:${port}`, results = [];
+const { browser, page, problems } = await browserPage({ headed: args.has("--headed") });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  page.on("pageerror", e => problems.push(`page error: ${e.message}`));
-  page.on("console", m => { if (m.type() === "error") problems.push(`console error: ${m.text().slice(0, 200)}`); });
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await page.goto(`${base}/app/${data ? `?data=${encodeURIComponent(data)}` : ""}`);
   await page.waitForFunction(() => /^ready/.test(document.querySelector("#status").textContent), null, { timeout: 120_000 });
@@ -95,7 +84,7 @@ try {
 }
 // figures against the saved hashes
 const FIG = join(DATA, "verify/app_figures.json"), saved = existsSync(FIG) ? JSON.parse(readFileSync(FIG, "utf8")) : null;
-if (args.includes("--save")) {
+if (args.has("--save")) {
   mkdirSync(join(DATA, "verify"), { recursive: true });
   writeFileSync(FIG, `${JSON.stringify({ ...saved, ...Object.fromEntries(results.map(r => [r.view, r.figures])) }, null, 1)}\n`);
   console.log(`wrote ${FIG}`);

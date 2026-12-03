@@ -1,6 +1,6 @@
 // LD kernel, plain-JS backend: the same entry points, algorithm, output order and results as kernel.c (WASM
 // backend), over Uint32Array words (2 per u64; w32 = 2·W). Used where WebAssembly is unavailable and as the test oracle;
-// about 3.5–5× slower than WASM on large unthresholded bands, the same at LDlink's module sizes (docs/CORE_REVIEW.md §2).
+// about 3.5–5× slower than WASM on large unthresholded bands, the same at LDlink's module sizes (docs/history/CORE_REVIEW.md §2).
 // Popcount is SWAR on 32-bit words (JS has no popcount instruction).
 
 const pop32 = v => {

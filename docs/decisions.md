@@ -112,9 +112,9 @@ that treatment).
 
 ## The planner fetches no genotype rows for the ports (2026-11-23, plan slice 1)
 
-**What was measured:** `bench/planner_modes.js` runs each list module cold over HTTP with the app's read path, in
-four planner modes, counting requests and bytes; every mode gave identical outputs. Over CloudFront (warm edge), as
-the planner is → without its row fetch (`rows: false`):
+**What was measured:** bench/planner_modes.js (since deleted, with the strategy it priced) ran each list module cold
+over HTTP with the app's read path, in four planner modes, counting requests and bytes; every mode gave identical
+outputs. Over CloudFront (warm edge), as the planner is → without its row fetch (`rows: false`):
 
 | case | as is: requests / MB / s | without the row fetch |
 |---|---|---|
@@ -167,11 +167,13 @@ when it saves more lookups than that; with 4 and 3 a list scattered over two chr
 direct, now 23 MB; in `verify/data/planner.js`'s scattered case 10.3 MB against 8.7 MB direct, its clustered ones 3.6
 and 4.1 MB against 12.5 and 47.7 MB). The manifest prices nothing, so it drops its row groups (version 4: 29 KB instead of 0.91 MB).
 `core/ld.js` reads three of the index's five columns (the chromosome is the key's; one build's key): direct lookups
-37-40% fewer bytes. Results: one cluster 4.2 MB, five clusters 6.6 MB, scattered 18 MB (direct 16 MB).
+37-40% fewer bytes. Results: one cluster 4.2 MB, five clusters 6.6 MB, scattered 18 MB (direct 16 MB). (These benches counted every
+slice, cache hits included; since 2026-12-03 they count below the cache, as a browser's requests go out
+(`tools/counting.js`): about 12–17% less, the same ratios.)
 
-**Then (published 2026-12-01):** the rsID index in 100,000-row row groups (`pipeline/dbsnp/build.js` with
-`LD_ROW_GROUP=100000`; `bench/rsid_index.js` on partitions 0–2): a scattered lookup 41 → 15 KB, a clustered one
-27 → 10 KB, footers 7 → 63 KB per partition, the 32 files 9.984 → 9.989 GB. 50,000 rows: 13 and 8 KB with footers
+**Then (published 2026-12-01):** the rsID index in 100,000-row row groups (now `pipeline/dbsnp/build.js`'s default for
+it; tried with `--row-group`, measured by `bench/rsid_index.js` on partitions 0–2): a scattered lookup 41 → 15 KB, a
+clustered one 27 → 10 KB, footers 7 → 63 KB per partition, the 32 files 9.984 → 9.989 GB. 50,000 rows: 13 and 8 KB with footers
 twice that; 4 KB pages: no gain. Rebuilt whole, every row compared with the old files (same rows, same order); with
 it the core reads one cluster in 1.9 MB (was 4.2), five clusters 5.3 MB (6.6), a scattered list 8.0 MB (18; direct
 6.2 MB). The old files are at `$LD_DATA/rsid_backup_2026-12-01/`.

@@ -50,6 +50,13 @@ fewer lines, no duplicate of a rule, no stale reference, and no exemption from t
    - `.gitignore` and README leftovers.
 
    Gates: G1, `verify:app`, `verify:set`.
+   **Done** (2026-12-03): five bench scripts deleted (`npm run bench` runs with defaults); `tools/counting.js` for
+   the four byte counters (it counts below the cache, as requests go out: 12–17% less than the copies counted) and
+   `verify/app/browser.js` for the three browser drivers; dead exports and branches gone; the docs check also reads
+   code comments (`staleDocRefs`: a doc cited by a bare name must be a living one), which found 9 stale references,
+   fixed; the dbSNP writer's layout knobs are flags, not environment variables (part-03 rebuilt byte-identical);
+   `.gitignore`, README, the long-line baseline (63 → 58 lines). G1 48 / 48, both app drivers clean, the planner
+   checks 0 differences.
 3. **The core reads in order.** Split `src/core/ld.js` into three files:
    - `src/core/variants.js`: inputs → located → each variant's row (the overlap window, shared with the planner),
      with `rsids.js` beside it.

@@ -1,7 +1,7 @@
 // rsID labels for 1000G genotype rows from LDlink's dbSNP dump (+ optional NCBI allele matches). Used by
 // build_genotypes_v2.js; pure functions so they can be tested (test/phaseA.test.js).
 //
-// Where LDlink's dump stores a variant (PARQUET_LAYOUT.md §15): the first number of the REF allele's HGVS, i.e.
+// Where LDlink's dump stores a variant (docs/history/PARQUET_LAYOUT.md §15): the first number of the REF allele's HGVS, i.e.
 // POS for SNV/MNV and plain insertions, POS+1 for deletions/delins (incl. insertions inside repeats). 1000G rows are
 // left-aligned VCF records (anchor base for indels), so a row's rsID can sit at POS or POS+1 in the dump. Rows split
 // from multi-allelic records keep the padded REF (REF=AT, ALT=GT is really the SNV A>G at POS), so the variant class

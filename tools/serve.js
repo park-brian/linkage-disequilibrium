@@ -17,7 +17,7 @@ const MOUNTS = [ // URL prefix → directory (first match wins)
 ];
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Range",
   "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
-  "Timing-Allow-Origin": "*" }; // lets the page measure cross-origin bytes (bench/app_requests.js)
+  "Timing-Allow-Origin": "*" }; // lets a page measure cross-origin bytes (Resource Timing)
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".json": "application/json", ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".parquet": "application/octet-stream",
     ".svg": "image/svg+xml" };

@@ -1,4 +1,5 @@
-// Verify select_rows.js on a rebuilt genotype set against independent ground truth:
+// Verify the row choosers (src/parity/select.js pickParity, src/core/genotypes.js pickAllele) on a rebuilt
+// genotype set against independent ground truth:
 //   parity — a direct pass over the source 1000G VCF: for each query position, the LAST VCF record whose REF overlaps
 //            it (tabix region semantics), compared by (pos, ref, alt list) with the picked row's source record
 //   allele — rows whose alleles match the rsID's NCBI alleles, recomputed here from the NCBI slice (not from the

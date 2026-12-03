@@ -1,6 +1,6 @@
 // LD kernel (WASM backend): pairwise haplotype counts by popcount, then r² and D′ with LDlink's formulas
 // (server/LDmatrix.py:303-318, LDcommon.LD_calcs; counted by allele index). Built standalone (no libc) by build.sh into
-// kernel.wasm (scalar i64.popcnt — V8's SIMD popcount is not faster, docs/CORE_REVIEW.md §2).
+// kernel.wasm (scalar i64.popcnt — V8's SIMD popcount is not faster, docs/history/CORE_REVIEW.md §2).
 // kernel_js.js is the plain-JS backend with the same entry points and results; kernel.js is the shared API.
 //
 // Data layout (prepared by kernel.js):

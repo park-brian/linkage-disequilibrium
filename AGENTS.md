@@ -20,8 +20,8 @@ Dated narratives in `docs/history/` are background only. Don't treat them as the
 2. **`src/` is browser code.**
    - No Node imports; the only bare imports are `hyparquet` and `hyparquet-compressors`.
    - Data access goes through a caller-supplied `open(path, byteLength?)`.
-3. **The kernel chain stays dependency-free.** `src/core/ld/kernel.js`, `kernel_js.js` and `src/core/haps.js`
-   import nothing else, because `app/workers/` loads them without an import map.
+3. **The kernel chain stays dependency-free.** `src/core/ld/kernel.js`, `kernel_js.js`, `pyramid.js` and
+   `src/core/haps.js` import nothing else, because `app/workers/` loads them without an import map.
 4. **WASM and JS backends give identical results.**
    - Change `kernel.c` and `kernel_js.js` together.
    - Rebuild with `npm run build:kernel`; commit `kernel.wasm`.

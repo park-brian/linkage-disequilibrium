@@ -6,13 +6,9 @@
 // table is missing. It checks that the page works, not its numbers: those are the ports' (verify/ldlink).
 // --data <url> reads the release from that URL (the page's ?data=) instead of the dev server's.
 // usage: node verify/app/set.js [--port 8098] [--data <url>] [--headed]      (npm run verify:set)
-import { spawn } from "node:child_process";
-import { join } from "node:path";
-import { chromium } from "playwright";
-import { REPO } from "../../tools/config.js";
+import { parseArgs, serve, browserPage } from "./browser.js";
 
-const args = process.argv.slice(2), port = args.includes("--port") ? +args[args.indexOf("--port") + 1] : 8098;
-const data = args.includes("--data") ? args[args.indexOf("--data") + 1] : null;
+const args = parseArgs(["--port", "--data"]), port = +args.opt("--port", 8098), data = args.opt("--data", null);
 const REGION = "chr22:30,000,000-31,000,000", ONE = "rs4442975", TWO = `${ONE} rs13387042`;
 // [name, the page state (hash), the view that must be current, what must have been drawn (a selector), text the page must contain]
 const CASES = [
@@ -33,15 +29,9 @@ const CASES = [
   ["mixed inputs", { q: "rs3 rs4 banana rs99999999999 rs4442975" }, "Matrix", "#answer canvas", "not an rsID or chr:pos"],
 ];
 
-const server = spawn(process.execPath, [join(REPO, "tools/serve.js"), String(port), ...(data ? ["--no-release"] : [])],
-  { stdio: ["ignore", "pipe", "inherit"] });
-await new Promise((ok, bad) => { server.stdout.once("data", ok); server.once("exit", c => bad(new Error(`serve.js exited (${c})`))); });
-const base = `http://127.0.0.1:${port}/app/set.html${data ? `?data=${encodeURIComponent(data)}` : ""}`, problems = [];
-const browser = await chromium.launch({ headless: !args.includes("--headed") });
+const server = await serve(port, data), base = `http://127.0.0.1:${port}/app/set.html${data ? `?data=${encodeURIComponent(data)}` : ""}`;
+const { browser, page, problems } = await browserPage({ headed: args.has("--headed") });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  page.on("pageerror", e => problems.push(`page error: ${e.message}`));
-  page.on("console", m => { if (m.type() === "error") problems.push(`console error: ${m.text().slice(0, 200)}`); });
   // the page is settled: the answer has reported, and nothing (the set, an answer, the locus beside it) is still being read
   const settled = async name => { await page.waitForTimeout(150);
     await page.waitForFunction(() => / in \d+ ms$/.test(document.querySelector("#status").textContent) && !document.querySelector(".busy"),

@@ -1,5 +1,6 @@
 // Write the final dbSNP index files with hyparquet-writer from the DuckDB-sorted intermediates (pipeline/dbsnp/sort.sql).
-// usage: node pipeline/dbsnp/build.js <rsid|pos37|pos38> <outRoot> [partition...]
+// usage: node pipeline/dbsnp/build.js <rsid|pos37|pos38> <outRoot> [--row-group N] [--page-size B] [partition...]
+//   --row-group / --page-size: a layout experiment (the spec's defaults are the release's; the build says when they are set)
 //   rsid  → <outRoot>/dbsnp/rsid/part-<K>.parquet       rsid · ref_rsid (null unless merged) · chrom · key37 · key38
 //   pos37 → <outRoot>/dbsnp/grch37/chr<N>.parquet        key · rsid · is_ref · type · function
 //   pos38 → <outRoot>/dbsnp/grch38/chr<N>.parquet
@@ -14,9 +15,11 @@ import { fileWriter } from "hyparquet-writer/src/node.js";
 import { useDataCwd } from "../../tools/config.js";
 useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
-const [kind, outRoot, ...only] = process.argv.slice(2);
+const argv = process.argv.slice(2), flag = k => (argv.includes(k) ? +argv[argv.indexOf(k) + 1] : null);
+const [kind, outRoot, ...only] = argv.filter((a, i) => !a.startsWith("--") && !["--row-group", "--page-size"].includes(argv[i - 1]));
+const ROW_GROUP = flag("--row-group"), PAGE_SIZE = flag("--page-size");
+if (ROW_GROUP || PAGE_SIZE) console.error(`layout experiment: ${ROW_GROUP ?? "default"} rows per row group, ${PAGE_SIZE ?? "default"} B pages`);
 const ZSTD = input => zstdCompressSync(input, { params: { [constants.ZSTD_c_compressionLevel]: 3 } });
-// LD_ROW_GROUP / LD_PAGE_SIZE override a spec's rows per row group and target page bytes (layout experiments)
 const CHROM_NAME = c => (c === 23 ? "X" : c === 24 ? "Y" : c === 25 ? "MT" : String(c));
 
 const SPEC = {
@@ -108,7 +111,7 @@ for (const p of partitions) {
     kvMetadata: [{ key: "source", value: "LDlink mongodump 2023-04 dbsnp (b155); order = (key, dump order) for parity" }] });
   // verify (key, dump ord) order — parity depends on it
   let prevKey = null, prevOrd = null, sorted = true;
-  const rows = +(process.env.LD_ROW_GROUP ?? spec.rowGroup);
+  const rows = ROW_GROUP ?? spec.rowGroup;
   for (let s = 0; s < total; s += rows) {
     const c = await readChunk(files, metas, [...spec.columns, "ord"], s, Math.min(s + rows, total));
     const keyName = spec.columns[0];
@@ -117,7 +120,7 @@ for (const p of partitions) {
       if (prevKey !== null && (b < prevKey || (b === prevKey && o <= prevOrd))) sorted = false;
       prevKey = b; prevOrd = o;
     });
-    w.write({ columnData: spec.columnData(c), rowGroupSize: rows, pageSize: +(process.env.LD_PAGE_SIZE ?? spec.pageSize) });
+    w.write({ columnData: spec.columnData(c), rowGroupSize: rows, pageSize: PAGE_SIZE ?? spec.pageSize });
   }
   w.finish();
   if (!sorted) throw new Error(`${outFile}: input not in (key, dump order) — parity depends on it`); // B4: abort, don't just report

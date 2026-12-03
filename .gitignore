@@ -4,7 +4,6 @@ node_modules/
 !**/fixtures/**/*.log
 # generated data lives outside the repo (LD_DATA, default ../data); never commit outputs
 /data/
-/experiments/out/
 # local secrets / machine config
 .env
 server.env

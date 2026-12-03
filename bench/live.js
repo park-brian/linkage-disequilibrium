@@ -9,16 +9,14 @@
 //   defaults: the live site and the release it reads; views are names below (LDproxy, "set:proxies", …)
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { TABS, parseArgs } from "../verify/app/browser.js";
 
-const args = process.argv.slice(2), opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
+const args = parseArgs(["--site", "--data", "--repeat", "--json"]), opt = args.opt, pick = args.rest;
 const SITE = opt("--site", "https://park-brian.github.io/linkage-disequilibrium").replace(/\/$/, "");
 const DATA = opt("--data", null), REPEAT = +opt("--repeat", 2), OUT = opt("--json", null);
-const pick = args.filter((a, i) => !a.startsWith("--") && !["--site", "--data", "--repeat", "--json"].includes(args[i - 1]));
 const q = DATA ? `?data=${encodeURIComponent(DATA)}` : "";
 
-// the LDlink-tabs page: each view's default form (as verify/app/run.js); the set page: its lenses (as verify/app/set.js)
-const TABS = { Pyramid: "", LDmatrix: "", LDpair: "", LDpop: "", LDhap: "", LDproxy: "", SNPclip: "", SNPchip: "", LDtrait: "",
-  LDexpress: "", LDassoc: "example=yes", LDherit: "", LDcorrelation: "", LDscore: "" };
+// the LDlink-tabs page: each view's default form (verify/app/browser.js TABS); the set page: its lenses (as verify/app/set.js)
 const SET = { "set:matrix": {}, "set:proxies": { q: "rs4442975" }, "set:pair": { q: "rs4442975 rs13387042" },
   "set:locus": { q: "chr22:30,000,000-31,000,000", pop: "EUR" }, "set:haplotypes": { view: "haplotypes" },
   "set:prune": { view: "prune" } };

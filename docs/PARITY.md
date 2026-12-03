@@ -11,14 +11,14 @@ module's comparison.
 
 ## Shared rules (all modules)
 
-**Input chain.** `validsnp`, `replace_coord_rsid` and `get_coords`, ported as `dbsnp.resolveInputs`:
+**Input chain.** `validsnp`, `replace_coord_rsid` and `get_coords`, ported as `resolveInputs` (`src/parity/resolve.js`):
 - **Tokens:** the first whitespace token is lower-cased.
 - **Coordinates → rsID:** the first doc at the position with `id == ref_id` (a "Multiple rsIDs" warning when
   several qualify, including LDlink's empty-list text), else the first doc.
 - **rsID → position:** `find_one({id})`, the first doc in dump order. A position of "NA" means not in dbSNP.
 
 **Genotype row.** tabix `chr:p-p` returns every row overlapping p; LDlink keeps the **last**, which is the highest
-`vcf_order` (`genotypes.pickParity`):
+`vcf_order` (`pickParity`, `src/parity/select.js`):
 - **Multi-allelic:** a multi-allelic source record → "not a biallelic".
 - **SVs:** lines containing "END" are dropped.
 - **Indels** whose dbSNP position is POS + 1 still resolve to the overlapping row.

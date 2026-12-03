@@ -9,7 +9,6 @@
 import { rangeScan, pool } from "./parquet.js";
 import { tierPath } from "./genome.js";
 import { kv, required } from "./source.js";
-export { decodeHaps } from "./haps.js";
 import { parquetMetadataAsync } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 
@@ -75,7 +74,7 @@ export async function candidateRows(files, positions, { columns, gap = 10_000 } 
   const out = [];
   await pool(fs.flatMap(f => wins.map(w => ({ f, w }))), 8, async ({ f, w }) => {
     const r = await rangeScan({ file: f.file, metadata: f.metadata, column: "pos", lo: w.lo, hi: w.hi, columns, compressors });
-    for (const row of r.rows ?? r) out.push({ ...row, tier: f.tier });
+    for (const row of r) out.push({ ...row, tier: f.tier });
   });
   return { rows: out, reach };
 }

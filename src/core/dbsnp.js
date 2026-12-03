@@ -5,6 +5,7 @@
 //   <root>/dbsnp/rsid/part-<rsid >> 26>.parquet       rsid · ref_rsid · chrom · key37 · key38
 //   <root>/dbsnp/<grch37|grch38>/chr<N>.parquet        key · rsid · is_ref · type · function
 //   <root>/dbsnp/duplicated_rsids.parquet              rsIDs with more than one doc
+import { parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { sortedLookup } from "./parquet.js";
 import { createSource, once } from "./source.js";
@@ -36,7 +37,7 @@ export function createDbsnp(root, openFile, { exists } = {}) {
   /** rsIDs with more than one doc (read once): Set of digit strings */
   const duplicated = once(async () => {
     const f = await open("dbsnp/duplicated_rsids.parquet"); if (!f) return new Set();
-    const { parquetRead } = await import("hyparquet"); let rows = [];
+    let rows = [];
     await parquetRead({ file: f.file, metadata: f.metadata, columns: ["rsid"], compressors, onComplete: r => { rows = r; } });
     return new Set(rows.map(r => String(r[0])));
   });

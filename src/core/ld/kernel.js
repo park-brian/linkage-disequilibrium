@@ -2,7 +2,7 @@
 //   WASM  kernel.c → kernel.wasm (scalar i64.popcnt, cache-blocked)      — loadKernel(bytes)
 //   JS    kernel_js.js (SWAR popcount, same algorithm)                      — jsKernel(), or loadKernel() fallback
 // WASM is 3.5–5.3× faster on large unthresholded bands and 1.7–3× with pruning; at LDlink's module sizes both take
-// milliseconds (docs/CORE_REVIEW.md §2).
+// milliseconds (docs/history/CORE_REVIEW.md §2).
 //
 //   const k = await loadKernel(bytes)                       // bytes omitted or no WebAssembly → JS backend
 //   const p = k.prepare(rows, { samples, haploidMales, hapIndexes })   // rows: { pos, haps, missing?, male_haploid? }
@@ -30,7 +30,7 @@ export function nextUp(x) {
 /** the WASM binary next to this module (node: readFileSync(KERNEL_WASM); browser: fetch(KERNEL_WASM)) */
 export const KERNEL_WASM = new URL("./kernel.wasm", import.meta.url);
 
-const DEFAULT_BLOCK = 128; // measured best for both backends (PARQUET_LAYOUT.md §9)
+const DEFAULT_BLOCK = 128; // measured best for both backends (docs/history/PARQUET_LAYOUT.md §9)
 const OUT_CAP = 1 << 22;   // default output buffer: 4M pairs; grows once to exactly `written` if more pass
 const EMPTY = () => ({ count: 0, written: 0, truncated: false, evaluated: 0, pruned: 0, i: new Uint32Array(0), j: new Uint32Array(0),
   r2: new Float32Array(0), dprime: new Float32Array(0) });

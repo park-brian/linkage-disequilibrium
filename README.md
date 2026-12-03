@@ -23,7 +23,7 @@ app/        the browser UI (forms, render, region view, LDmatrix plot, pyramid +
 pipeline/   offline release build: dbsnp, ncbi, genotypes, annotations, ldscore, release
 verify/     data verifiers (data/), ldsc checks (ldsc/), LDlink comparisons (ldlink/), run.sh
 test/       unit tests and fixtures
-bench/      benchmarks and recorded results
+bench/      measurements behind docs/decisions.md (results in $LD_DATA/bench/)
 tools/      config.js / config.sh (every machine path), serve.js, build_site.js, run_sql.py, check_docs.js, coverage.js, ldlink-local/ (oracle kit)
 docs/       STATUS · ARCHITECTURE · DATA (release contract) · PARITY · decisions · REQUIREMENTS · history/
 ```

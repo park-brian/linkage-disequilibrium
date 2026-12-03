@@ -5,7 +5,6 @@
 // The comparison that chose seed and grow (against sampling with manifest pricing, and against bracketing unlabelled
 // rsIDs between input neighbours) is in decisions.md.
 // usage: node bench/rsid_strategies.js [--by-file] [--all-columns]
-import { asyncBufferFromFile, cachedAsyncBuffer } from "hyparquet";
 import { readFileSync } from "node:fs";
 import { createSource } from "../src/core/source.js";
 import { createDbsnp } from "../src/core/dbsnp.js";
@@ -13,15 +12,12 @@ import { createRsidLocator } from "../src/core/rsids.js";
 import { createGenotypes } from "../src/core/genotypes.js";
 import { chromName, keyPos } from "../src/core/genome.js";
 import { RELEASE } from "../tools/config.js";
+import { countingOpen } from "../tools/counting.js";
 
 const manifest = JSON.parse(readFileSync(`${RELEASE}/manifest.json`, "utf8"));
 const TIERS = ["common", "low", "rare"];
-let reads = 0, bytes = 0;
-const byFile = new Map(); // bytes per release file, for --by-file
-const open = async p => {
-  const f = cachedAsyncBuffer(await asyncBufferFromFile(p)), rel = p.slice(RELEASE.length + 1).replace(/chr\w+/, "chr*");
-  return { byteLength: f.byteLength, slice: (s, e) => { reads++; const n = (e ?? f.byteLength) - s; bytes += n;
-    byFile.set(rel, (byFile.get(rel) ?? 0) + n); return f.slice(s, e); } }; };
+// bytes per release file, chromosomes folded together (for --by-file)
+const { open, stats, reset } = countingOpen({ label: p => p.slice(RELEASE.length + 1).replace(/chr\w+/, "chr*") });
 const fresh = () => { const src = createSource(RELEASE, open, { exists: rel => !!manifest.files[rel] });
   return { src, db: createDbsnp(src) }; };
 
@@ -51,11 +47,12 @@ const same = (a, b) => [...b].every(([i, r]) => (r.chrom ? a.get(i)?.chrom === r
 for (const [name, list] of Object.entries(LISTS)) {
   let truth;
   for (const [s, f] of Object.entries(STRATEGIES)) {
-    reads = bytes = 0; byFile.clear(); const t0 = performance.now(), got = await f(list);
+    reset(); const t0 = performance.now(), got = await f(list);
     truth ??= got;
-    console.log(JSON.stringify({ list: name, n: list.length, strategy: s, MB: +(bytes / 1e6).toFixed(2), reads,
+    console.log(JSON.stringify({ list: name, n: list.length, strategy: s, MB: +(stats.bytes / 1e6).toFixed(2), reads: stats.requests,
       ms: Math.round(performance.now() - t0),
-      same: same(got, truth), ...(process.argv.includes("--by-file") ? { byFile: Object.fromEntries([...byFile].sort((x, y) => y[1] - x[1])
+      same: same(got, truth),
+      ...(process.argv.includes("--by-file") ? { byFile: Object.fromEntries([...stats.by].sort((x, y) => y[1] - x[1])
         .slice(0, 6).map(([k, v]) => [k, +(v / 1e6).toFixed(2)])) } : {}) }));
   }
 }

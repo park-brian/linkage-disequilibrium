@@ -40,10 +40,10 @@ export default [
   { files: ["**/*.js"], languageOptions: { ecmaVersion: "latest", sourceType: "module" }, rules: correctness },
   // the runtime: browser and Node alike, so only what both have
   { files: ["src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"] } } },
-  { files: ["app/**/*.js", "bench/app_requests.js"], languageOptions: { globals: { ...globals.browser } } },
+  { files: ["app/**/*.js"], languageOptions: { globals: { ...globals.browser } } },
   { files: ["app/workers/**/*.js"], languageOptions: { globals: { ...globals.worker } } },
   { files: ["pipeline/**/*.js", "verify/**/*.js", "tools/**/*.js", "test/**/*.js", "bench/**/*.js", "eslint.config.js"],
-    ignores: ["bench/app_requests.js"], languageOptions: { globals: { ...globals.node } } },
+    languageOptions: { globals: { ...globals.node } } },
   // their page.evaluate callbacks run in the browser
   { files: ["verify/app/run.js", "verify/app/set.js", "bench/live.js"], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
   // W. J. Cody's erfc coefficients, digit for digit as published (more digits than a double holds; JS parses them to

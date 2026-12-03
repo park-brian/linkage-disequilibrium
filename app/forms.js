@@ -200,7 +200,7 @@ const value = (fd, el) => (fd.type === "select" ? (fd.multiple ? [...el.selected
   : fd.type === "file" ? (fd.multiple ? [...el.files] : el.files[0]) : fd.type === "number" && !fd.asText ? +el.value : el.value);
 
 /** a module's inputs as the hash query: every field but files, selections joined with "+" */
-export const toQuery = (name,
+const toQuery = (name,
   a) => new URLSearchParams(Object.entries(a).filter(([k]) => MODULES[name].fields.some(fd => fd.name === k && fd.type !== "file"))
   .map(([k, v]) => [k, Array.isArray(v) ? v.join("+") : String(v ?? "")])).toString();
 

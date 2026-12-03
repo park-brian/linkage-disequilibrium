@@ -1,4 +1,5 @@
-// Every repo path the living docs name must exist. Scans `backticked` tokens and [links](targets) in README.md,
+// Every repo path the living docs name must exist, and every doc a code comment names must be where it says.
+// Scans `backticked` tokens and [links](targets) in README.md,
 // AGENTS.md and docs/*.md (not docs/history/); a brace list (`config.{js,sh}`) must exist in every expansion.
 // Placeholders ($VAR, <x>, *, ../), URLs and bare names are skipped. Also every `usage:` line in a code file must run a
 // script by its repo path (badUsage). Run by `npm test` (test/docs.test.js).
@@ -55,10 +56,33 @@ export function badUsage() {
   return bad;
 }
 
+const CODE = new Set([".js", ".py", ".sh", ".sql", ".c"]);
+/**
+ * → [{ file, line, ref }] for every Markdown file a code comment names (`docs/<name>.md`, `history/<name>.md` or a bare `<name>.md`)
+ * that is not where it says: a bare name must be a living doc (docs/ or the repo root), so a doc moved to
+ * docs/history/ is reported where code still cites it as current
+ */
+export function staleDocRefs() {
+  const bad = [];
+  for (const dir of TOP.filter(d => d !== "docs")) for (const f of readdirSync(resolve(REPO, dir), { recursive: true })) {
+    const rel = `${dir}/${String(f).replaceAll("\\", "/")}`;
+    if (!CODE.has(extname(rel)) || rel.includes("node_modules/")) continue;
+    readFileSync(resolve(REPO, rel), "utf8").split(/\r?\n/).forEach((l, i) => {
+      for (const m of l.matchAll(/(?<![\w/.-])((?:docs\/)?(?:history\/)?[A-Za-z][\w-]*\.md)\b/g)) {
+        const ref = m[1], at = ref.startsWith("docs/") ? [ref] : ref.startsWith("history/") ? [`docs/${ref}`] : [`docs/${ref}`, ref];
+        if (!at.some(p => existsSync(resolve(REPO, p)))) bad.push({ file: rel, line: i + 1, ref });
+      }
+    });
+  }
+  return bad;
+}
+
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, "/").replace(/^\//, "")}`) {
-  const m = missingPaths(), u = badUsage();
+  const m = missingPaths(), u = badUsage(), d = staleDocRefs();
   for (const x of m) console.log(`${x.doc}: ${x.path}`);
   for (const x of u) console.log(`${x.file}:${x.line}: usage names ${x.script}`);
-  console.log(m.length || u.length ? `${m.length} missing, ${u.length} bad usage` : "all doc paths exist; usage lines name repo scripts");
-  process.exit(m.length || u.length ? 1 : 0);
+  for (const x of d) console.log(`${x.file}:${x.line}: cites ${x.ref}, not a living doc`);
+  console.log(m.length || u.length || d.length ? `${m.length} missing, ${u.length} bad usage, ${d.length} stale doc references`
+    : "all doc paths exist; usage lines name repo scripts; code cites living docs");
+  process.exit(m.length || u.length || d.length ? 1 : 0);
 }

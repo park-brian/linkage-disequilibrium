@@ -5,7 +5,7 @@ import { TITLE } from "../../core/genome.js";
 // LDcommon.get_population: the populations LDlink accepts
 export const POPS = ["ALL", "AFR", "AMR", "EAS", "EUR", "SAS", "ACB", "ASW", "BEB", "CDX", "CEU", "CHB", "CHS", "CLM", "ESN", "FIN", "GBR",
   "GIH", "GWD", "IBS", "ITU", "JPT", "KHV", "LWK", "MSL", "MXL", "PEL", "PJL", "PUR", "STU", "TSI", "YRI"];
-export const POP_ERROR = p => `${p} is not an ancestral population. Choose one of the following ancestral populations: AFR, AMR, EAS, EUR, or SAS; or one of the following sub-populations: ACB, ASW, BEB, CDX, CEU, CHB, CHS, CLM, ESN, FIN, GBR, GIH, GWD, IBS, ITU, JPT, KHV, LWK, MSL, MXL, PEL, PJL, PUR, STU, TSI, or YRI.`;
+const POP_ERROR = p => `${p} is not an ancestral population. Choose one of the following ancestral populations: AFR, AMR, EAS, EUR, or SAS; or one of the following sub-populations: ACB, ASW, BEB, CDX, CEU, CHB, CHS, CLM, ESN, FIN, GBR, GIH, GWD, IBS, ITU, JPT, KHV, LWK, MSL, MXL, PEL, PJL, PUR, STU, TSI, or YRI.`;
 
 /** LDcommon.check_allele / set_alleles: indels as "-" and the allele without its anchor base */
 export const vcfAlleles = (ref, alt) => (ref.length === 1 && alt.length === 1 ? [ref, alt] : ref.length === 1 ? ["-",
@@ -64,7 +64,7 @@ export async function chunkedWindow(ctx, build, chrom, pos, window, chunks) {
 }
 
 /** LDcommon.chunkWindow → [[start, stop]] (Python floats, math.ceil; the last chunk ends a few bp past pos + window) */
-export function chunkWindow(pos, window, n) {
+function chunkWindow(pos, window, n) {
   const min = pos - window <= 0 ? 0 : pos - window, range = pos + window - min, out = [];
   let lo = min;
   for (let i = 0; i < n; i++) { const hi = lo + range / n; out.push([Math.ceil(lo), Math.ceil(hi)]); lo = hi + 1; }
@@ -82,7 +82,7 @@ export async function countsAgainst(ctx, build, chrom, q, rows, pop) {
 /**
  * The VCF ID LDlink sees on the row (its "does not match RS number" warnings, LDproxy's RS_Number): vcf_id when the VCF
  * ID contains "rs" and is not the label, else "rs<rsid>" for a VCF-labelled row (rsid_source 1), else none (".").
- * Files built before vcf_id existed cannot tell a merged rsID (source 2) or an unlisted one (docs/CORE_REVIEW.md §7).
+ * Files built before vcf_id existed cannot tell a merged rsID (source 2) or an unlisted one (docs/history/CORE_REVIEW.md §7).
  */
 export const vcfId = row => row.vcf_id ?? (row.rsid_source === 1 ? `rs${row.rsid}` : row.vcf_id === undefined && row.rsid_source === 2 ? "rs?(merged)" : ".");
 

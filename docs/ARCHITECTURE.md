@@ -117,10 +117,12 @@ the script's own location.
   LDlink's math, row selection).
 - **`verify/ldsc/`:** the ldsc ports against ldsc.
 - **`verify/ldlink/`:** the module ports against a local LDlink.
+- **`verify/app/`:** the pages in Chromium (`run.js` the LDlink tabs, `set.js` the set page), on a shared harness
+  (`browser.js`: arguments, the dev server, a page that collects errors, the views).
 - **`verify/run.sh`:** runs them (`npm run verify`, `npm run verify:ldlink`).
-- **`bench/`:** benchmarks; they write their results to `$LD_DATA/bench/results/`.
+- **`bench/`:** the measurements behind decisions.md; results go to `$LD_DATA/bench/`.
 - **`tools/`:**
-  - `config.js`, `config.sh`: every machine path;
+  - `config.js`, `config.sh`: every machine path; `counting.js`: a local opener that counts reads as HTTP requests;
   - `serve.js`: the dev server; `build_site.js`: the static site;
   - `check_docs.js`: every path the docs name exists (in `npm test`);
   - `run_sql.py`: the DuckDB statement runner;

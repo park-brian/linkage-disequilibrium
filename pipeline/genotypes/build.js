@@ -1,10 +1,10 @@
-// v2 genotype builder (PLAN_REVIEW.md step 1). One pass over a 1000G VCF.gz → MAF-tiered Parquet files.
+// v2 genotype builder (docs/history/PLAN_REVIEW.md step 1). One pass over a 1000G VCF.gz → MAF-tiered Parquet files.
 //
 // usage: node --max-old-space-size=16000 pipeline/genotypes/build.js <vcf.gz> <outDir> <panelDir> <dbsnpPos.parquet> <chromCode>
 //   dbsnpPos.parquet: DuckDB export sorted by (key, rsid) with columns key37|key38, rsid, ref_rsid, type, function
 //                     (e.g. dbsnp_src/pos37_chr22.parquet); key = chromCode * 1e9 + pos
 //
-// Changes from v1 (see docs/PLAN_REVIEW.md):
+// Changes from v1 (see docs/history/PLAN_REVIEW.md):
 //  - tiers use maf_max over the 26 sub-populations (not the 5 super-populations)
 //  - rsid INT64 labelled from the 2023 dbSNP dump: VCF rsID (merged → current) else position + type, lowest rsID wins;
 //    rsid_candidates = number of type-compatible current rsIDs at the position; rsid_source records which rule fired

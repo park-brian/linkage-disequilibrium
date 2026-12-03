@@ -1,14 +1,16 @@
 // WASM vs JS backend of the same kernel API (kernel.js): identical inputs and calls; outputs must be identical
 // (same pairs, order and float32 values). Reports Mpairs/s (evaluated pairs / kernel time), best of R, single thread.
-// usage: node bench/js_vs_wasm.js <chrN.common.parquet (data-relative)> <panelDir> <lo> <hi> [maxDist] [R] [out.json]
+// usage: node bench/js_vs_wasm.js [chrN.common.parquet] [panelDir] [lo] [hi] [maxDist] [R] [out.json]   (npm run bench)
+//   defaults: the release's chr22 common tier (GRCh37), tools/config.js PANELS, chr22:30-31 Mb, 500 kb, best of 3
 import { readFileSync, writeFileSync } from "node:fs";
 import { asyncBufferFromFile, parquetMetadataAsync, parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { loadKernel, jsKernel, KERNEL_WASM } from "../src/core/ld/kernel.js";
-import { useDataCwd } from "../tools/config.js";
+import { PANELS, RELEASE, useDataCwd } from "../tools/config.js";
 useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
-const [path, panelDir, loArg, hiArg, distArg, rArg, outPath] = process.argv.slice(2);
+const [path = `${RELEASE}/genotypes/grch37/chr22.common.parquet`, panelDir = PANELS, loArg = 30e6, hiArg = 31e6, distArg, rArg,
+  outPath] = process.argv.slice(2);
 const lo = +loArg, hi = +hiArg, maxDist = +(distArg ?? 500000), R = +(rArg ?? 3);
 const file = await asyncBufferFromFile(path), metadata = await parquetMetadataAsync(file);
 const samples = Object.fromEntries(metadata.key_value_metadata.map(x => [x.key, x.value])).samples.split(",");

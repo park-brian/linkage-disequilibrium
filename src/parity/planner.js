@@ -8,7 +8,7 @@
 //   const pl = await openPlanner(root, openFile)          // openFile(path) → AsyncBuffer
 //   const r = await pl.query({ build, inputs, tiers })
 //   r.variants    one entry per input: { input, rsid, chrom, pos, found, warning? } (LDlink parity)
-//   r.plan        the rsID strategy and its predicted bytes
+//   r.plan        how the rsIDs were located (core/rsids.js: grow or direct, seeds, scans), for verify/data/planner.js
 //   query({ ..., select: "parity" | "allele" }) also sets variants[i].selected = { status, row, parity? }: the genotype
 //   row each variant uses — LDlink's last overlapping row, or the allele-aware match
 import { createResolver } from "./resolve.js";

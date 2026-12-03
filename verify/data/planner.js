@@ -1,36 +1,29 @@
-// Validate the planner: (1) hybrid rsID resolution gives exactly the direct (LDlink-parity) answer, with its bytes
-// and its predicted bytes; (2) select (parity / allele) picks the same rows as on a full-chromosome read; (3)
-// non-canonical inputs resolve like the direct resolver. Every scenario runs cold (new planner, empty caches).
+// Validate the planner: (1) big rsID lists resolved by seed and grow (src/core/rsids.js) give exactly the direct
+// (LDlink-parity) answer, with the bytes of each; (2) select (parity / allele) picks the same rows as pickParity /
+// pickAllele on the whole chromosome; (3) non-canonical inputs resolve like the direct resolver. Every scenario runs
+// cold (new planner, empty caches).
 // usage: node verify/data/planner.js <releaseRoot>
-import { openSync, readSync, fstatSync, writeFileSync, existsSync } from "node:fs";
-import { asyncBufferFromFile, parquetMetadataAsync, parquetRead, cachedAsyncBuffer } from "hyparquet";
+import { writeFileSync, existsSync } from "node:fs";
+import { asyncBufferFromFile, parquetMetadataAsync, parquetRead } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { openPlanner } from "../../src/parity/planner.js";
 import { pickAllele } from "../../src/core/genotypes.js";
 import { pickParity } from "../../src/parity/select.js";
 import { useDataCwd } from "../../tools/config.js";
+import { countingOpen } from "../../tools/counting.js";
 useDataCwd(); // data paths below are relative to LD_DATA (tools/config.js)
 
 const [root] = process.argv.slice(2);
 const group = path => (/genotypes\//.test(path) ? "genotypes" : /dbsnp\/rsid|duplicated/.test(path) ? "rsids" : /dbsnp\//.test(path) ? "coords" : "other");
-function counter() {
-  const stats = { requests: 0, bytes: 0, by: { genotypes: 0, rsids: 0, coords: 0, other: 0 } };
-  const openFile = async path => {
-    const fd = openSync(path, "r"), byteLength = fstatSync(fd).size, gname = group(path);
-    return cachedAsyncBuffer({ byteLength, slice(s, e = byteLength) {
-      stats.requests++; stats.bytes += e - s; stats.by[gname] += e - s; const b = Buffer.allocUnsafe(e - s); readSync(fd, b, 0, e - s, s);
-      return Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); } }, { minSize: 0 });
-  };
-  return { stats, openFile };
-}
 async function run(label, q) {
-  const c = counter(), pl = await openPlanner(root, c.openFile), base = { ...c.stats, by: { ...c.stats.by } };
-    // manifest read counted separately
+  const c = countingOpen({ label: group }), pl = await openPlanner(root, c.open);
+  const base = { requests: c.stats.requests, bytes: c.stats.bytes, by: new Map(c.stats.by) }; // the manifest read, counted apart
   const t0 = performance.now(), r = await pl.query(q), ms = performance.now() - t0;
   const measured = c.stats.bytes - base.bytes;
   const o = { label, inputs: q.inputs?.length ?? 0, found: r.variants.filter(v => v?.found).length, rsid: r.plan.rsid,
     measured_MB: +(measured / 1e6).toFixed(2), requests: c.stats.requests - base.requests, ms: Math.round(ms),
-    by: Object.fromEntries(["genotypes", "rsids", "coords"].map(k => [k, +((c.stats.by[k] - (base.by?.[k] ?? 0)) / 1e6).toFixed(2)])) };
+    by: Object.fromEntries(["genotypes", "rsids", "coords"].map(k => [k, +(((c.stats.by.get(k) ?? 0) - (base.by.get(k) ?? 0)) / 1e6)
+      .toFixed(2)])) };
   console.log(JSON.stringify(o));
   return { o, r };
 }
@@ -73,7 +66,7 @@ for (const [label, inputs] of [
     auto_MB: auto.o.measured_MB, direct_MB: dir.o.measured_MB });
   console.log(JSON.stringify(results.at(-1)));
 }
-// 2) select: the planner's per-variant choice == select_rows on the WHOLE chromosome (all tiers), independent of
+// 2) select: the planner's per-variant choice == pickParity / pickAllele on the WHOLE chromosome (all tiers), independent of
 //    the planner's overlap windows, tier files and merged-ID handling
 const SELCOLS = ["pos", "rsid", "ref", "alt", "vcf_order", "multiallelic_source", "allele_is_label", "allele_rsids"];
 // the reference reads each variant's OWN chromosome in full (inputs include e.g. rs52815562 on chr11), lazily, once
@@ -110,7 +103,7 @@ for (const mode of ["parity", "allele"]) {
     }
     const statuses = {};
       for (const v of r.r.variants) if (v?.selected) statuses[v.selected.status] = (statuses[v.selected.status] ?? 0) + 1;
-    results.push({ check: "select == select_rows(whole chromosome)", label: `${mode} [${forceRsid ?? "auto"}]`, inputs: selInputs.length,
+    results.push({ check: "select == pick on the whole chromosome", label: `${mode} [${forceRsid ?? "auto"}]`, inputs: selInputs.length,
       differences: bad.length, statuses, examples: bad.slice(0, 5) });
     console.log(JSON.stringify(results.at(-1)));
   }
@@ -125,10 +118,9 @@ const odd = [
 ];
 for (const forceRsid of [undefined, "direct"]) {
   const a = await run(`non-canonical inputs [${forceRsid ?? "auto"}]`, { build: "grch37", inputs: odd, forceRsid });
-  const c = counter();
   // the resolver alone (no planner): LDlink's whole chain, resolve.js resolveInputs
   const { createResolver } = await import("../../src/parity/resolve.js");
-  const want = await createResolver(root, c.openFile).resolveInputs(odd, "grch37");
+  const want = await createResolver(root, countingOpen().open).resolveInputs(odd, "grch37");
   const bad = odd.map((x, i) => [x, key(a.r.variants[i]), key(want[i])]).filter(([, g, w]) => g !== w).map(([input, got, want]) => ({ input,
     got, want }));
   results.push({ check: "non-canonical inputs == resolver", label: forceRsid ?? "auto", inputs: odd.length, differences: bad.length,

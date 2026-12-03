@@ -1,11 +1,11 @@
-// V1 (ROADMAP §2.2): the WASM LD kernel itself vs LDlink's LD math run on the VCF (verify/reference/ldmatrix_reference.js).
+// The WASM LD kernel itself vs LDlink's LD math run on the VCF (verify/reference/ldmatrix_reference.js).
 // Every kernel path is compared on the same SNPs and populations:
 //   WASM + JS backends × band (blocked; pruned / unpruned; whole and split into worker ranges), tile (bytes),
 //   band_masked (chunks with male haploid calls or '.' — chrX), and populations whose haplotypes are a leading
 //   prefix of the sample order (the shape that hid R1).
 // SNPs: unique-position, non-multiallelic rows from all three tiers (bitset and sparse decode), SNVs and indels.
 // Indels: LDlink builds its 2×2 table from sorted() allele strings (LDmatrix.py:270-307); where that order differs
-// from allele-index order the reference table is permuted (ROADMAP K4) — such pairs are reported separately.
+// from allele-index order the reference table is permuted (docs/history/ROADMAP.md K4) — such pairs are reported separately.
 // usage: node verify/data/kernel.js <genoPrefix e.g. release_v4/genotypes/grch37/chr22 (data-relative)> <vcf.gz> <tbi> <vcfChrom> <start>
 // <out.json>
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
