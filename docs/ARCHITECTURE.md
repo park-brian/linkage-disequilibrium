@@ -59,12 +59,13 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `parity/input.js` | LDlink's `firstToken` and `parseCoord` (Python's `strip("chr")`, `split(":")`, `int()`) |
 | `parity/resolve.js` | LDlink's resolution on the core reads: `resolveRsids`, `resolveCoords`, `resolveInputs`; the `find_one` / `find` forms `findAt`, `findAllAt`, `findById` |
 | `parity/select.js` | `pickParity`: LDlink's last overlapping row, and its "not biallelic" / "not in 1000G" statuses |
-| `parity/planner.js` | the query planner: resolve inputs (big rsID lists through `core/rsids.js`, with LDlink's find_one as the direct lookup), select each variant's row; owns the shared file cache (`planner.file`). It fetches no genotype rows |
+| `parity/planner.js` | the query planner: LDlink's input chain (`resolve.js` `resolveInputs`) with big rsID lists looked up by seed and grow (`core/rsids.js`), then each variant's LDlink row (`select.js`); owns the shared file cache (`planner.file`). It fetches no genotype rows |
 | `parity/annotations.js` | LDlink's annotation queries on the core reads (find_one = the first row, find, the `$lookup` joins): genes, recombination, RegulomeDB, FORGEdb (by rsID and by position), arrays, GWAS, GTEx eQTL, gene coordinates |
 | `parity/pyfmt.js` | Python-exact formatting: `round`, `'%.nf'`, `str(float)`; C `%g` |
-| `parity/ldsc/` | ldsc, reproduced: regression (`regress`), sumstats munging (`munge`), LD scores (`l2`), the release's panels (`panels`), the log text (`log`), pandas' layouts and numbers (`pandas`) |
-| `parity/ldlink/context.js` | composes planner, genotypes, annotations, dbSNP, panels (from the release unless the caller passes `readPanel`) and kernel for the module ports |
-| `parity/ldlink/common.js` | LDlink's shared pieces: populations, the input `gate`, `validsnp`'s `dedupeLists`, the chrY message, `set_alleles`, kernel counts → 2×2 (`cells`, `table2x2`, `ldStats`), the chunked window (`chunkWindow`, `chunkedWindow`, `countsAgainst`), `get_query_variant_c`, positional annotation lookups |
+| `parity/ldsc/` | ldsc, reproduced: regression (`regress`), sumstats munging (`munge`), LD scores (`l2`), the release's panels (`panels`), the log text (`log`), pandas' layouts and numbers (`pandas`), LDlink's upload normalizer (`normalize`), and what LDherit and LDcorrelation share (`summary`: the pop check, prevalences, the h2 summary) |
+| `parity/ldlink/context.js` | `ctx`: the release, genotype rows, populations (`popIds`, `withPrepared` on `core/population.js`), dbSNP `find_one`, annotations, the ldsc panels and `ld` (the core API), grouped and listed in its header |
+| `parity/ldlink/common.js` | LDlink's shared pieces, by theme: what a module accepts and the messages it returns (`check`, `failFirst`, `withWarning`, …); the inputs (`gate`, `dedupeLists`, `screen`, …); alleles and the 2×2 table (`vcfAlleles`, `cells`, `table2x2`, `ldStats`); windows around a query (`chunkedWindow`, `countsAgainst`); the query variant and its proxies' annotations (`vcfId`, `queryVariant`, `docPos`, `rsAnnotations`) |
+| `parity/ldlink/genotypes.js` | a population's genotypes as the modules read them from GT strings: `members` (who is in it, on a chromosome), `alleleCounts` (REF / ALT characters among them) |
 | `parity/ldlink/<module>.js` | LDmatrix, LDpair, LDpop, LDhap, LDproxy, SNPclip, SNPchip, LDtrait, LDexpress, LDassoc, LDherit, LDcorrelation, LDscore: each returns LDlink's own output (text / JSON / error), byte for byte, including LDlink's bugs ([PARITY.md](PARITY.md)) |
 
 **Rules:**

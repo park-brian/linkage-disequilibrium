@@ -1,8 +1,15 @@
-// The data an LDlink module port needs, composed from the core: one planner (variant resolution + its file cache),
-// genotype rows, dbSNP find_one lookups, annotation tracks, population panels and kernel preparation; and `ld`, the
-// core LD API (src/core/ld.js) over the same files.
-// Browser-ready apart from `open`, which the caller supplies (node: local files; browser: Range requests). Population
-// panels come from the release (annotations/panels.parquet) unless the caller passes `readPanel`.
+// The data an LDlink module port needs, composed from the core over one file cache. Browser-ready apart from `open`,
+// which the caller supplies (node: local files; browser: Range requests). What `ctx` holds:
+//   the release      root, planner (inputs → variants, LDlink's rules: src/parity/planner.js), kernel
+//   genotypes        row, windowRows, samples (src/core/genotypes.js)
+//   populations      popIds (a panel union; an unknown population is empty), withPrepared (kernel options + prepare …
+//                    reset: src/core/population.js)
+//   dbSNP find_one   dbsnpAt, dbsnpAllAt, dbsnpById, duplicatedRsids (src/parity/resolve.js)
+//   annotations      genes, gene, recomb, gwas, eqtl, eqtlRange, regulome, regulomeRange, forge, forgeAt, forgeRange, arrays,
+//                    platforms, panels, gtexTissueIds, in LDlink's query forms (src/parity/annotations.js)
+//   ldsc             ldscPanel, ldscCounts, mergeAlleles (the LDscore family: src/parity/ldsc/panels.js)
+//   ld               the core LD API (src/core/ld.js) on the same files, for views that want numbers, not LDlink's text
+// Population panels come from the release (annotations/panels.parquet) unless the caller passes `readPanel`.
 import { openPlanner } from "../planner.js";
 import { createGenotypes } from "../../core/genotypes.js";
 import { createAnnotations } from "../annotations.js";
@@ -41,13 +48,15 @@ export async function createContext({ root, open, readPanel, kernel, manifest })
     const opts = await kernelOptions(build, rows, pop);
     return prepared(kernel, rows, opts, p => use(p, opts));
   }
-  // LD score panels and the HapMap3 list for the LDscore family, read once each (src/parity/ldsc/panels.js)
-  const ldsc = new Map();
-  return { root, planner, kernel, ldscPanel: (pop, need) => ldscPanel(planner.file, pop, need), ldscCounts: () => memo(ldsc, "counts",
-    () => ldscCounts(planner.file)),
-    mergeAlleles: () => memo(ldsc, "w_hm3", () => mergeAlleles(planner.file)), ...genotypes, ...annotations, popIds, withPrepared,
-    // the core's own LD API (src/core/ld.js) on the same files and cache, for views that want numbers, not LDlink's text
+  const ldsc = new Map(), { resolver } = planner; // LD score panels and the HapMap3 list, read once each
+  return {
+    root, planner, kernel,
+    ...genotypes,
+    popIds, withPrepared,
+    dbsnpAt: resolver.findAt, dbsnpAllAt: resolver.findAllAt, dbsnpById: resolver.findById, duplicatedRsids: resolver.duplicated,
+    ...annotations,
+    ldscPanel: (pop, need) => ldscPanel(planner.file, pop, need), ldscCounts: () => memo(ldsc, "counts", () => ldscCounts(planner.file)),
+    mergeAlleles: () => memo(ldsc, "w_hm3", () => mergeAlleles(planner.file)),
     ld: createLD({ file: planner.file, kernel, manifest: planner.manifest }),
-    dbsnpAt: planner.resolver.findAt, dbsnpById: planner.resolver.findById, dbsnpAllAt: planner.resolver.findAllAt,
-      duplicatedRsids: planner.resolver.duplicated };
+  };
 }

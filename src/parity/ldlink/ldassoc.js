@@ -12,17 +12,14 @@
 //  - sort |distance| then p ascending (stable); first line: the top row with the origin's Coord/Alleles and MAF
 //  - Correlated_Alleles is written proxy-first, with the allele indexes crossed (allele_n[q] = allele[p], sic)
 //  - a coordinate origin raises KeyError in LDlink (var_coord has 'position', not 'position_grchNN')
-import { pyRound, pyStr, PYFLOAT } from "../pyfmt.js";
-import { decodeHaps } from "../../core/haps.js";
+import { pyRound, pyStr, PYFLOAT, PYINT, pyFloat } from "../pyfmt.js";
 import { overlapping } from "../../core/genotypes.js";
 import { TITLE, BUILDS, CHROMS } from "../../core/genome.js";
-import { chrYMessage, vcfAlleles, vcfId, rsAnnotations, cells, table2x2, check } from "./common.js";
+import { chrYMessage, vcfAlleles, vcfId, rsAnnotations, docPos, cells, table2x2, check, withWarning } from "./common.js";
+import { members, alleleCounts } from "./genotypes.js";
 
 const INTERNAL = { error: "Internal server error. Please contact LDlink admin." };
 const stripChr = s => s.replace(/^[chr]+|[chr]+$/g, ""); // str.strip("chr")
-const pyFloat = s => (/inf/i.test(s) ? (s.includes("-") ? -Infinity : Infinity) : /nan/i.test(s) ? NaN : Number(s.trim().replace(/_/g,
-  "")));
-const PYINT = /^\s*[+-]?\d(_?\d)*\s*$/;
 
 /**
  * @param {{ text: string, columns: [chr, bp, pval], region: "variant"|"gene"|"region", origin?, window?, name?, start?, end?, pop, build }}
@@ -33,7 +30,7 @@ const PYINT = /^\s*[+-]?\d(_?\d)*\s*$/;
  */
 export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
   const { build, pop } = a, o = {}, W = m => { o.warning = o.warning === undefined ? m : `${o.warning}. ${m}`; };
-  const fail = error => ({ error, ...(o.warning !== undefined ? { warning: o.warning } : {}) });
+  const fail = error => withWarning(o, { error });
   if (a.region === "variant" && a.origin == null) return fail("--origin required when --variant is specified.");
   let chromosome, org, snp = a.origin;
   if (a.origin != null) {
@@ -61,7 +58,8 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
     c1 = Math.max(0, g.begin - window); c2 = g.end + window;
     if (a.origin != null) {
       if (g.chrom !== chromosome)
-        return fail(`Origin variant ${a.origin} is not on the same chromosome as ${a.name} (chr${chromosome} is not equal to chr${g.chrom}).`);
+        return fail(`Origin variant ${a.origin} is not on the same chromosome as ${a.name} ` +
+          `(chr${chromosome} is not equal to chr${g.chrom}).`);
       if (c1 > org || org > c2)
         return fail(`Origin variant ${a.origin} (chr${chromosome}:${org}) is not in the coordinate range chr${g.chrom}:${c1}-${c2}.`);
     } else chromosome = g.chrom;
@@ -81,7 +79,8 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
     c1 = Math.max(0, +ps.replace(/_/g, "") - window); c2 = +pe.replace(/_/g, "") + window;
     if (a.origin != null) {
       if (cs !== chromosome)
-        return fail(`Origin variant ${a.origin} is not on the same chromosome as start and stop coordinates (chr${chromosome} is not equal to chr${ce}).`);
+        return fail(`Origin variant ${a.origin} is not on the same chromosome as start and stop coordinates ` +
+          `(chr${chromosome} is not equal to chr${ce}).`);
       if (c1 > org || org > c2)
         return fail(`Origin variant ${a.origin} is not in the coordinate range ${a.start} to ${a.end} -/+ a ${window} bp window.`);
     } else chromosome = cs;
@@ -92,7 +91,9 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
   lines.forEach((line, n) => {
     if (n === lines.length - 1 && line === "") return; // no line after the final newline
     const col = line.trim().split(/\s+/).filter(Boolean);
-    if (col.length !== header.length) { o.warning = `Line ${n + 1} of association data file has a different number of elements than the header`; return; }
+    if (col.length !== header.length) {
+      o.warning = `Line ${n + 1} of association data file has a different number of elements than the header`; return;
+    }
     if (stripChr(col[ci]) !== chromosome || !PYINT.test(col[pi])) return;
     const p = +col[pi].replace(/_/g, "");
     if (p < c1 || p > c2 || !PYFLOAT.test(col[vi])) return;
@@ -102,16 +103,9 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
   if (check.pop(pop)) return fail(check.pop(pop));
 
   const all = await ctx.windowRows(build, chromosome, c1, c2), at = overlapping(all); // the rows over p, VCF order
-  const { ids: samples, haploidMales } = await ctx.samples(build, chromosome), panel = await ctx.popIds(pop),
-    hbytes = Math.ceil((2 * samples.length) / 8);
-  const polymorphic = row => { // get_query_variant_c / LDassoc: '0' and '1' characters of the population's GT strings
-    const bits = decodeHaps(row.haps, hbytes); let n0 = 0, n1 = 0;
-    samples.forEach((s, i) => {
-      if (!panel.has(s) || (row.missing && (row.missing[(2 * i) >> 3] >> ((2 * i) & 7)) & 1)) return;
-      for (const k of row.male_haploid && haploidMales.has(i) ? [2 * i] : [2 * i, 2 * i + 1]) (bits[k >> 3] >> (k & 7)) & 1 ? n1++ : n0++;
-    });
-    return n0 > 0 && n1 > 0;
-  };
+  const mem = await members(ctx, build, chromosome, pop);
+  // get_query_variant_c / LDassoc: '0' and '1' characters of the population's GT strings
+  const polymorphic = row => { const [n0, n1] = alleleCounts(row, mem); return n0 > 0 && n1 > 0; };
   let q;
   if (org === undefined) { // the lowest p-value position usable as origin
     let missing = 0, found = false;
@@ -125,7 +119,9 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
       const r = rows[0];
       if (r.multiallelic_source) { W(`Lowest P-value variant (${snp}) is not a biallelic variant, using next lowest P-value variant`);
         continue; }
-      if (!polymorphic(r)) { W(`Lowest P-value variant (${snp}) is monoallelic in the ${pop} population, using next lowest P-value variant`); continue; }
+      if (!polymorphic(r)) {
+        W(`Lowest P-value variant (${snp}) is monoallelic in the ${pop} population, using next lowest P-value variant`); continue;
+      }
       org = p; q = r; found = true; break;
     }
     if (missing === assoc.length) return fail(`Association file Lowest P-value variant (${snp}) is not in 1000G reference panel`);
@@ -168,7 +164,6 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
     else { const d = dAt.get(e.x.pos); e.rs = d ? `rs${d.rsid}` : "."; e.func = d ? d.function : "."; }
   }
   // function (find_one by the int-normalized ID) and FORGEdb (find_one by RS), positionally where exact (common.rsAnnotations)
-  const docPos = e => (!e.id.startsWith("rs") ? e.x.pos : e.x.rsid_source === 1 && e.id === `rs${e.x.rsid}` && e.x.rsid_pos_delta != null ? e.x.pos + e.x.rsid_pos_delta : null);
   // unknown doc position: try the VCF POS (a single-doc rsID found there is exact; a miss falls back to find_one)
   const items = [...out.filter(e => e.id.startsWith("rs") && digits(e)).map(e => ({ id: digits(e), pos: docPos(e) ?? e.x.pos })),
     ...out.filter(e => /^rs\d+$/.test(e.rs)).map(e => ({ id: String(BigInt(e.rs.slice(2))),
@@ -186,7 +181,7 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
   const text = ["RS_Number\tCoord\tAlleles\tMAF\tDistance\tDprime\tR2\tCorrelated_Alleles\tP-value\tFORGEdb\tRegulomeDB\tFunction",
     line(out[0], true),
     ...out.slice(1).filter(e => e.rs !== snp).map(e => line(e, false))].join("\n") + "\n";
-  const res = { text, ...(o.warning !== undefined ? { warning: o.warning } : {}) };
+  const res = withWarning(o, { text });
   if (plot) {
     const plotted = new Set(out.map(e => e.x.pos));
     res.plot = { chrom: chromosome, index: { rs: snp, pos: q.pos }, lo: c1, hi: c2, stat,

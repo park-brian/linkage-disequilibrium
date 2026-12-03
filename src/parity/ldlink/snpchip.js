@@ -28,7 +28,8 @@ export async function snpchip(ctx, { snps: text, platforms: query, build = "grch
   const codes = new Set(String(Array.isArray(query) ? query.join("+") : query).split("+"));
   const wanted = new Set((await ctx.platforms()).filter(p => codes.has(p.code)).map(p => p.platform));
   const at = await ctx.arrays(build, kept.map(k => [k.chrom, k.pos]));
-  if (query === "" && kept.some(k => at.has(`${k.chrom}:${k.pos}`))) return { error: "Internal server error. Please contact LDlink admin." };
+  if (query === "" && kept.some(k => at.has(`${k.chrom}:${k.pos}`)))
+    return { error: "Internal server error. Please contact LDlink admin." };
   const none = [], rows = kept.map(k => {
     const got = [];
     for (const doc of at.get(`${k.chrom}:${k.pos}`) ?? []) for (const p of doc.split("|"))

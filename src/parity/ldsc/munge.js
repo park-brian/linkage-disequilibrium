@@ -55,7 +55,8 @@ function quantile(a, q) {
   return t >= 0.5 ? y - d * (1 - t) : x + d * t;
 }
 // Python repr(round(v, 2)) for messages: 0.12, 1.0, -inf, nan
-const pyRepr2 = v => (Number.isNaN(v) ? "nan" : !Number.isFinite(v) ? (v > 0 ? "inf" : "-inf") : (r => (Number.isInteger(r) ? r.toFixed(1) : String(r)))(pyRound(v, 2)));
+const pyRepr2 = v => (Number.isNaN(v) ? "nan" : !Number.isFinite(v) ? (v > 0 ? "inf" : "-inf")
+  : (r => (Number.isInteger(r) ? r.toFixed(1) : String(r)))(pyRound(v, 2)));
 /** numpy's pairwise summation (pairwise_sum in numpy/core/src/umath/loops_utils), used by Series.mean() */
 export function npSum(a, lo = 0, n = a.length) {
   if (n < 8) { let s = 0; for (let i = lo; i < lo + n; i++) s += a[i]; return s; } // numpy starts from -0.0; same result here
@@ -78,7 +79,8 @@ const pySplit = s => s.split(PY_WS).filter(Boolean);
 // pandas sep=r'\s+' (C engine: delim_whitespace) splits data rows on spaces and tabs
 const pdSplit = s => s.replace(/^[ \t]+|[ \t]+$/g, "").split(/[ \t]+/);
 // pandas float parsing: decimal/exponent forms and inf/infinity; hex and other text make the column non-numeric
-const pdNumber = v => /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v) ? Number(v) : /^[+-]?inf(inity)?$/i.test(v) ? (v[0] === "-" ? -Infinity : Infinity) : NaN;
+const pdNumber = v => /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v) ? Number(v)
+  : /^[+-]?inf(inity)?$/i.test(v) ? (v[0] === "-" ? -Infinity : Infinity) : NaN;
 
 /**
  * @param {string} text   raw summary statistics (whitespace-delimited, header row)
@@ -162,7 +164,8 @@ export function mungeSumstats(text, mergeAlleles, { infoMin = 0.9, mafMin = 0.01
   // Z from P, signed by SIGNED_SUMSTAT
   const med = median(dat.map(r => r.SIGNED_SUMSTAT));
   if (Math.abs(med - signNull) > 0.1)
-    throw new Error(`WARNING: median value of ${signName} is ${pyRepr2(med)} (should be close to ${signNull}). This column may be mislabeled.`);
+    throw new Error(`WARNING: median value of ${signName} is ${pyRepr2(med)} (should be close to ${signNull}). ` +
+      "This column may be mislabeled.");
   for (const r of dat) { r.Z = Math.sqrt(chi2Isf1(r.P)) * (r.SIGNED_SUMSTAT < signNull ? -1 : 1); }
   // allele_merge: left merge in --merge-alleles order; mismatched alleles → NA
   const bySnp = new Map(dat.map(r => [r.SNP, r]));

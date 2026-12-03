@@ -6,12 +6,12 @@
 // elapsed"); they are written as ldsc would write them now, and the comparer masks them.
 // Errors come back as { error } (LDlink's JSON), with details? for the 422 an ldsc failure produces.
 import { prepareUpload } from "../ldsc/normalize.js";
-import { cFormatG, pyRound, pyStr, npStr4 } from "../pyfmt.js";
+import { pyRound, pyStr } from "../pyfmt.js";
 import { mungeSumstats } from "../ldsc/munge.js";
-import { estimateH2, h2ObsToLiab, parseSumstats } from "../ldsc/regress.js";
+import { estimateH2, parseSumstats } from "../ldsc/regress.js";
 import { callHeader, ctime, secToStr, pyDictRepr } from "../ldsc/log.js";
+import { LDSC_POP, probability, hsqSummary } from "../ldsc/summary.js";
 
-const LDSC_POP = /^[A-Za-z0-9_+-]{1,64}$/;
 const EXAMPLE_DIR = "/data/ldscore";
 const DESCRIBE = {
   SNP: "Variant ID (e.g., rs number)", P: "p-Value", A1: "Allele 1, interpreted as ref allele for signed sumstat.",
@@ -25,16 +25,8 @@ const DESCRIBE = {
   FRQ: "Allele frequency", SIGNED_SUMSTAT: "Directional summary statistic as specified by --signed-sumstats.",
     NSTUDY: "Number of studies in which the SNP was genotyped.",
 };
-const HERIT_FAILED = "The heritability calculation failed. This can happen when the selected LD score source does not overlap with the summary statistics (e.g. different chromosome coverage or genome build).";
-
-/** _parse_probability_value: float(...) strictly between 0 and 1, re-printed with format(x, ".15g") */
-export function probability(raw, field) {
-  const s = String(raw).trim(),
-    x = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s) || /^[+-]?(inf|infinity|nan)$/i.test(s) ? Number(s.replace(/^([+-]?)inf(inity)?$/i, "$1Infinity")) : NaN;
-  if (Number.isNaN(x) && !/^[+-]?nan$/i.test(s)) throw new Error(`Invalid ${field}: value must be a number between 0 and 1 (exclusive).`);
-  if (!(x > 0 && x < 1)) throw new Error(`Invalid ${field}: value must be between 0 and 1 (exclusive).`);
-  return cFormatG(x, 15);
-}
+const HERIT_FAILED = "The heritability calculation failed. This can happen when the selected LD score source does not overlap " +
+  "with the summary statistics (e.g. different chromosome coverage or genome build).";
 
 /** munge_sumstats.py's stdout for LDlink's call (sumstatsPath as LDlink passes it; out = the file's base name) */
 function mungeLog(m, sumstatsPath, base, t0 = Date.now()) {
@@ -75,18 +67,6 @@ function mungeLog(m, sumstatsPath, base, t0 = Date.now()) {
   return out.map(l => `${l}\n`).join("");
 }
 
-/** regressions.Hsq.summary for one annotation (no overlap), with P / K for the liability scale */
-export function hsqSummary(h, P, K) {
-  const liab = P != null && K != null, c = liab ? h2ObsToLiab(1, P, K) : 1, T = liab ? "Liability" : "Observed", out = [];
-  out.push(`Total ${T} scale h2: ${npStr4(c * h.tot)} (${npStr4(c * h.tot_se)})`);
-  out.push(`Lambda GC: ${npStr4(h.lambda_gc)}`);
-  out.push(`Mean Chi^2: ${npStr4(h.mean_chisq)}`);
-  out.push(`Intercept: ${npStr4(h.intercept)} (${npStr4(h.intercept_se)})`);
-  if (h.mean_chisq > 1)
-    out.push(h.ratio < 0 ? "Ratio < 0 (usually indicates GC correction)." : `Ratio: ${npStr4(h.ratio)} (${npStr4(h.ratio_se)})`);
-  else out.push("Ratio: NA (mean chi^2 < 1)");
-  return out.join("\n");
-}
 
 /**
  * @param {{ pop, build?, filename, text, isExample?, scale?, samp_prev?, pop_prev? }} a  text: the sumstats file's

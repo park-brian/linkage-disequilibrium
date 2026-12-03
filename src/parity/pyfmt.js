@@ -34,6 +34,8 @@ export const pyRoundRepr = (x, nd) => pyStr(pyRound(x, nd));
 /** C printf("%.{p}g") (GTEx's text format; every GTEx v8 slope/pval_nominal string round-trips through %.6g) */
 /** what Python's float() accepts (digits with _ separators, an exponent, inf / infinity / nan, any case, surrounding space) */
 export const PYFLOAT = /^\s*[+-]?((\d(_?\d)*(\.(\d(_?\d)*)?)?|\.\d(_?\d)*)([eE][+-]?\d(_?\d)*)?|inf(inity)?|nan)\s*$/i;
+/** what Python's int() accepts (digits with _ separators, a sign, surrounding space) */
+export const PYINT = /^\s*[+-]?\d(_?\d)*\s*$/;
 /** float(s), or null where Python raises ValueError */
 export function pyFloat(s) {
   if (!PYFLOAT.test(s)) return null;

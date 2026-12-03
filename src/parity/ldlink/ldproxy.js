@@ -8,10 +8,10 @@
 //    db.dbsnp.find_one by that ID / position; FORGEdb by RS (empty → "NA"); RegulomeDB at the VCF position
 //  - MAF is the proxy's minor allele frequency over haplotypes called in both variants
 import { pyRoundRepr as r } from "../pyfmt.js";
-import { decodeHaps } from "../../core/haps.js";
 import { TITLE } from "../../core/genome.js";
-import { chrYMessage, vcfAlleles, vcfId, rsAnnotations, table2x2, chunkedWindow, countsAgainst, check, failFirst, resolveOne,
-  labelOf } from "./common.js";
+import { chrYMessage, vcfAlleles, vcfId, rsAnnotations, docPos, table2x2, chunkedWindow, countsAgainst, check, failFirst,
+  resolveOne, labelOf, withWarning } from "./common.js";
+import { members, alleleCounts } from "./genotypes.js";
 
 /**
  * → { text, warning? } or { error }. With { plot: true }, also `plot`: LDlink's figure rows (LDcommon.ldproxy_figure) — every
@@ -33,19 +33,13 @@ export async function ldproxy(ctx, { var: input = "", pop, r2_d = "r2", window =
   const sel = v.selected;
   if (!sel?.row) return { error: `${snp} Variant is not in 1000G reference panel.` };
   const q = { ...(await ctx.row(build, v.chrom, sel.row)), chrom: v.chrom }, qid = vcfId(q);
-  const { ids: samples, haploidMales } = await ctx.samples(build, v.chrom), hbytes = Math.ceil((2 * samples.length) / 8),
-    panel = await ctx.popIds(pop);
-  const mismatch = qid !== snp && qid.includes("rs") ? `Genomic position does not match RS number at 1000G position (chr${v.chrom}:${q.pos} = ${qid}).` : null;
+  const mem = await members(ctx, build, v.chrom, pop);
+  const mismatch = qid !== snp && qid.includes("rs")
+    ? `Genomic position does not match RS number at 1000G position (chr${v.chrom}:${q.pos} = ${qid}).` : null;
   if (mismatch) o.warning = mismatch + (o.warning ?? "");
   if (sel.status === "not_biallelic") return { error: `${snp} variant is not a biallelic.${o.warning ?? ""}Variant is not a biallelic.` };
-  { // monoallelic: the '0' and '1' characters of the population's GT strings
-    const bits = decodeHaps(q.haps, hbytes); let n0 = 0, n1 = 0;
-    samples.forEach((s, i) => {
-      if (!panel.has(s) || (q.missing && (q.missing[(2 * i) >> 3] >> ((2 * i) & 7)) & 1)) return;
-      for (const k of q.male_haploid && haploidMales.has(i) ? [2 * i] : [2 * i, 2 * i + 1]) (bits[k >> 3] >> (k & 7)) & 1 ? n1++ : n0++;
-    });
-    if (!n0 || !n1) return { error: "Variant is monoallelic in the chosen population(s)." };
-  }
+  const [n0, n1] = alleleCounts(q, mem); // monoallelic: the '0' and '1' characters of the population's GT strings
+  if (!n0 || !n1) return { error: "Variant is monoallelic in the chosen population(s)." };
   if (mismatch) { o.warning += mismatch; snp = qid; } // the loop appends the warning again and the query label becomes the VCF ID
   // the window, chunk by chunk (tabix per chunk), biallelic rows only
   const { rows } = await chunkedWindow(ctx, build, v.chrom, v.pos, window, chunks), cnt = await countsAgainst(ctx, build, v.chrom, q, rows,
@@ -64,8 +58,6 @@ export async function ldproxy(ctx, { var: input = "", pop, r2_d = "r2", window =
   const noRs = [...new Set(out.filter(e => !e.id.startsWith("rs")).map(e => e.x.pos))], at = await ctx.dbsnpAt(build, v.chrom, noRs);
   for (const e of out) if (!e.id.startsWith("rs")) { const d = at.get(e.x.pos); e.rs = d ? `rs${d.rsid}` : ".";
     e.func = d ? d.function : "."; } else e.rs = e.id;
-  // where each rsID's doc is: a VCF-labelled row's label at POS + rsid_pos_delta; a position-lookup rsID at the VCF POS
-  const docPos = e => (!e.id.startsWith("rs") ? e.x.pos : e.x.rsid_source === 1 && e.id === `rs${e.x.rsid}` && e.x.rsid_pos_delta != null ? e.x.pos + e.x.rsid_pos_delta : null);
   // unknown doc position: try the VCF POS (a single-doc rsID found there is exact; a miss falls back to find_one)
   const items = out.filter(e => /^rs\d+$/.test(e.rs)).map(e => ({ id: String(BigInt(e.rs.slice(2))), pos: docPos(e) ?? e.x.pos }));
   const ann = await rsAnnotations(ctx, build, v.chrom, items), rg = await ctx.regulome(build, v.chrom, [...new Set(out.map(e => e.x.pos))]);
@@ -79,7 +71,7 @@ export async function ldproxy(ctx, { var: input = "", pop, r2_d = "r2", window =
   const text = ["RS_Number\tCoord\tAlleles\tMAF\tDistance\tDprime\tR2\tCorrelated_Alleles\tFORGEdb\tRegulomeDB\tFunction", line(out[0],
     true),
     ...out.slice(1).filter(e => e.r2 > 0.01 && e.rs !== snp).map(e => line(e, false))].join("\n") + "\n";
-  const res = { text, ...(o.warning !== undefined ? { warning: o.warning } : {}) };
+  const res = withWarning(o, { text });
   if (plot) res.plot = { chrom: v.chrom, query: { rs: snp, pos: q.pos, alleles: vcfAlleles(q.ref, q.alt).join("/") }, lo: Math.max(0,
     v.pos - window), hi: v.pos + window, stat: r2_d,
     rows: out.filter(e => e.r2 > 0.01).map(e => ({ rs: e.rs === "." ? `chr${v.chrom}:${e.x.pos}` : e.rs, pos: e.x.pos,

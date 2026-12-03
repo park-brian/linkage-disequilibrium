@@ -4,7 +4,8 @@
 import { pyRound, pyStr } from "../pyfmt.js";
 import { decodeHaps } from "../../core/haps.js";
 import { TITLE, BUILDS } from "../../core/genome.js";
-import { chrYMessage, dedupeLists, vcfAlleles, check, failFirst, screen, WARNED, sameChromError } from "./common.js";
+import { chrYMessage, dedupeLists, vcfAlleles, check, failFirst, screen, WARNED, sameChromError, withWarning } from "./common.js";
+import { members } from "./genotypes.js";
 
 const pad = (i, n) => String(i).padStart(String(n).length, "0");
 
@@ -16,7 +17,7 @@ export async function ldhap(ctx, { snps: lines, pop, build = "grch37" }) {
   const bad2 = failFirst(check.list(lists.length, 30), check.pop(pop));
   if (bad2) return bad2;
   const o = {}, W = () => o.warning ?? "", warnAdd = s => { o.warning = W() + s; };
-  const fail = error => ({ error, ...(o.warning !== undefined ? { warning: o.warning } : {}) }); // calculate_hap returns the whole output
+  const fail = error => withWarning(o, { error }); // calculate_hap returns the whole output
   const toks = lists.filter(t => t.length).map(t => t[0]);
   const { kept, warned } = await screen(ctx, build, toks, o, { onChrY: v => warnAdd(`${chrYMessage(v)}. `) });
   if (warned.length) warnAdd(`${WARNED(warned)}. `);
@@ -34,13 +35,13 @@ export async function ldhap(ctx, { snps: lines, pop, build = "grch37" }) {
   if (o.error !== undefined) return fail(o.error);
   const entries = [...new Map(found.map(k => [`${k.v.pos}_${k.label}`, k])).values()].sort((a, b) => a.v.pos - b.v.pos);
 
-  const { ids: samples, haploidMales } = await ctx.samples(build, chrom), hbytes = Math.ceil((2 * samples.length) / 8);
-  const panel = await ctx.popIds(pop), idx = samples.flatMap((s, i) => (panel.has(s) ? [i] : []));
+  const { haploidMales, hbytes, idx } = await members(ctx, build, chrom, pop);
   const h1 = idx.map(() => []), h2 = idx.map(() => []), snps = [];
   for (const { label, v } of entries) {
     const row = await ctx.row(build, chrom, v.selected.row);
     if (row.pos !== v.pos)
-      warnAdd(`Genomic position (${row.pos}) in 1000G data does not match dbSNP155 (${TITLE[build]}) search coordinates for query variant ${label}. `);
+      warnAdd(`Genomic position (${row.pos}) in 1000G data does not match dbSNP155 (${TITLE[build]}) search coordinates for ` +
+        `query variant ${label}. `);
     if (v.selected.status === "not_biallelic") {
       if (entries.length > 1) { warnAdd(`${label} variant is not a biallelic`); continue; }
       return fail(`${o.error ?? ""}${label} variant is not a biallelic`);

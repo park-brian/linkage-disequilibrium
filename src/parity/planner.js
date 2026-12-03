@@ -9,13 +9,13 @@
 //   const r = await pl.query({ build, inputs, tiers })
 //   r.variants    one entry per input: { input, rsid, chrom, pos, found, warning? } (LDlink parity)
 //   r.plan        how the rsIDs were located (core/rsids.js: grow or direct, seeds, scans), for verify/data/planner.js
-//   query({ ..., select: "parity" | "allele" }) also sets variants[i].selected = { status, row, parity? }: the genotype
-//   row each variant uses — LDlink's last overlapping row, or the allele-aware match
-import { createResolver } from "./resolve.js";
+//   query({ ..., select: "parity" }) also sets variants[i].selected = { status, row }: the genotype row each variant
+//   uses, LDlink's last overlapping row (src/parity/select.js; the core picks by alleles itself, core/variants.js)
+import { createResolver, rsidDigits } from "./resolve.js";
 import { createSource, required } from "../core/source.js";
 import { tierPath } from "../core/genome.js";
 import { firstToken } from "./input.js";
-import { candidateRows, pickAllele, posRange } from "../core/genotypes.js";
+import { candidateRows, posRange } from "../core/genotypes.js";
 import { pickParity } from "./select.js";
 import { groupBy } from "../core/util.js";
 import { createRsidLocator } from "../core/rsids.js";
@@ -36,9 +36,9 @@ export async function openPlanner(root, openFile, { manifest } = {}) {
   const tierFiles = (build, chrom, tiers) => tiers.map(t => tierPath(build, chrom, t)).filter(p => manifest.files[p]);
   const locator = createRsidLocator({ file: open, has: rel => !!manifest.files[rel] });
 
-  /** rsIDs → positions with LDlink parity; large clustered lists via region scans of the genotype rsID labels */
+  /** rsIDs → LDlink's find_one answers, in order; big lists by seed and grow (core/rsids.js), whose labels answer alike */
   async function resolveRsids(rsids, build, tiers, plan, forceRsid) {
-    const ids = rsids.map(s => { const t = firstToken(s).replace(/^[rs]+|[rs]+$/g, ""); return /^\d+$/.test(t) ? BigInt(t) : null; });
+    const ids = rsids.map(rsidDigits);
     const direct = async idx => {
       const r = await resolver.resolveRsids(idx.map(i => rsids[i]), build);
       return new Map(idx.map((i, k) => [i, r[k]]));
@@ -49,47 +49,30 @@ export async function openPlanner(root, openFile, { manifest } = {}) {
     // labels are current IDs: the direct path returns ref_rsid null for those (the index stores ref_rsid only for merged docs)
     for (const [i, hit] of labels) out.set(i, { input: rsids[i], found: true, rsid: `rs${ids[i]}`, ref_rsid: null, chrom: hit.chrom,
       pos: hit.pos, via: "label" });
-    return out;
+    return rsids.map((_, i) => out.get(i));
   }
 
-  /** LDlink's input chain (resolve.js resolveInputs): first token; coordinates → rsID (replace_coord_rsid); then every
-   *  rsID → find_one position, through the hybrid/direct rsID resolution → one variant per input */
-  async function resolveInputs(build, inputs, tiers, plan, forceRsid) {
-    const toks = inputs.map(firstToken), asRs = [...toks], warn = new Map();
-    const coIdx = toks.map((t, i) => (t && t.slice(0, 2) !== "rs" ? i : -1)).filter(i => i >= 0);
-    if (coIdx.length) {
-      plan.coords = { n: coIdx.length };
-      const co = await resolver.resolveCoords(coIdx.map(i => toks[i]), build);
-      coIdx.forEach((i, k) => { if (co[k].rsid) asRs[i] = co[k].rsid; if (co[k].warning) warn.set(i, co[k].warning); });
-    }
-    const rsIdx = asRs.map((t, i) => (t && t.slice(0, 2) === "rs" ? i : -1)).filter(i => i >= 0);
-    const rs = await resolveRsids(rsIdx.map(i => asRs[i]), build, tiers, plan, forceRsid);
-    const variants = inputs.map((input, i) => ({ found: false, input, token: toks[i], rsid: null, ref_rsid: null, chrom: null,
-      pos: null }));
-    rsIdx.forEach((i, k) => { variants[i] = { ...rs.get(k), input: inputs[i], token: toks[i] }; });
-    for (const [i, w] of warn) variants[i].warning = w;
-    return variants;
-  }
-  /** per variant, the row it uses from the overlap window [pos - max_ref_len + 1, pos] over all tiers (LDlink's last
-   *  overlapping row, or the allele-aware match) → variants[i].selected */
-  async function selectRows(build, variants, tiers, select, plan) {
-    plan.select = { mode: select, windows: 0 };
-    const SEL = ["pos", "rsid", "ref", "alt", "vcf_order", "multiallelic_source",
-      ...(select === "allele" ? ["allele_is_label", "allele_rsids"] : [])];
+  /** per variant, LDlink's row: the last row overlapping it in the window [pos - max_ref_len + 1, pos] over all tiers
+   *  → variants[i].selected */
+  async function selectRows(build, variants, tiers, plan) {
+    plan.select = { mode: "parity", windows: 0 };
+    const SEL = ["pos", "rsid", "ref", "alt", "vcf_order", "multiallelic_source"];
     for (const [chrom, vs] of groupBy(variants.filter(v => v?.pos != null && v.chrom), v => v.chrom)) {
       const files = await Promise.all(tierFiles(build, chrom, tiers).map(async f => ({ tier: f.split(".").at(-2), ...(await need(f)) })));
       const { rows: cand, reach } = await candidateRows(files, vs.map(v => v.pos), { columns: SEL }), range = posRange(cand);
       plan.select.windows += vs.length;
       for (const v of vs) {
         const w = range(v.pos - reach + 1, v.pos);
-        v.selected = select === "allele" ? pickAllele(w, v.pos, v.ref_rsid ?? v.rsid ?? "") : pickParity(w, v.pos);
+        v.selected = pickParity(w, v.pos);
       }
     }
   }
   async function query({ build, inputs = [], tiers = ["common", "low", "rare"], forceRsid, select }) {
     const plan = { build, tiers };
-    const variants = await resolveInputs(build, inputs, tiers, plan, forceRsid);
-    if (select) await selectRows(build, variants, tiers, select, plan);
+    const coords = inputs.map(firstToken).filter(t => t && t.slice(0, 2) !== "rs").length;
+    if (coords) plan.coords = { n: coords };
+    const variants = await resolver.resolveInputs(inputs, build, { rsids: list => resolveRsids(list, build, tiers, plan, forceRsid) });
+    if (select) await selectRows(build, variants, tiers, plan);
     return { variants, plan };
   }
   // file(rel) → { file, metadata } (cached; footer length from the manifest) and the resolver, shared with callers

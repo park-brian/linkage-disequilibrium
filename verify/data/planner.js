@@ -89,7 +89,7 @@ const rowKey = r => (r ? `${r.pos}:${r.ref}>${r.alt}#${r.vcf_order}` : null);
 const indelLabels = clustered.filter(r => r.rsid_pos_delta === 1);
 const selInputs = [...pick(clustered, 400).map(r => `rs${r.rsid}`), ...pick(indelLabels, 100).map(r => `rs${r.rsid}`), "rs52815562",
   ...pick(clustered, 100).map(r => `chr22:${r.pos}`)];
-for (const mode of ["parity", "allele"]) {
+for (const mode of ["parity"]) { // allele choice: verify/data/select.js and test/ld.test.js
   for (const forceRsid of [undefined, "direct"]) {
     const r = await run(`select ${mode} [${forceRsid ?? "auto"}]`, { build: "grch37", inputs: selInputs, select: mode, forceRsid });
     const bad = [];

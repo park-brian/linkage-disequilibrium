@@ -7,16 +7,16 @@ import { readBim, readFamCount, ldscoreL2 } from "../ldsc/l2.js";
 import { pdFrame, describe, corr } from "../ldsc/pandas.js";
 import { ctime, secToStr } from "../ldsc/log.js";
 import { secureFilename } from "../ldsc/normalize.js";
+import { PYINT } from "../pyfmt.js";
 
-const PYINT = /^\s*[+-]?\d+(_\d+)*\s*$/; // what Python's int() accepts
-const BUILDS = ["grch37", "grch38", "grch38_high_coverage"];
-const CHROMS = new Set(Array.from({ length: 22 }, (_, i) => String(i + 1)));
+const LDSC_BUILDS = ["grch37", "grch38", "grch38_high_coverage"];
+const AUTOSOMES = new Set(Array.from({ length: 22 }, (_, i) => String(i + 1)));
 /** ldscore_compatibility._find_unambiguous_chromosome_token: one chromosome named by "chrN" parts, else by bare numbers */
 function chromosomeOf(base) {
   const parts = base.replaceAll("_", ".").replaceAll("-", ".").split(".");
-  const explicit = new Set(parts.filter(x => x.slice(0, 3).toLowerCase() === "chr" && CHROMS.has(x.slice(3))).map(x => x.slice(3)));
+  const explicit = new Set(parts.filter(x => x.slice(0, 3).toLowerCase() === "chr" && AUTOSOMES.has(x.slice(3))).map(x => x.slice(3)));
   if (explicit.size) return explicit.size === 1 ? [...explicit][0] : null;
-  const bare = new Set(parts.filter(x => CHROMS.has(x)));
+  const bare = new Set(parts.filter(x => AUTOSOMES.has(x)));
   return bare.size === 1 ? [...bare][0] : null;
 }
 
@@ -40,7 +40,7 @@ export function ldscore({ filename = "", ldwindow = "1", windUnit = "cm", isExam
   // validate_bfile_compatibility (examples too): the build, the three files, a chromosome the name implies; then
   // ldsc's validBfile schema checks (not reproduced: their messages carry server paths)
   const errors = [], missing = [".bed", ".bim", ".fam"].map(e => `${base}${e}`).filter(f => files[f] == null);
-  if (!BUILDS.includes(build)) errors.push(`Unsupported genome build for LD score compatibility validation: ${build}`);
+  if (!LDSC_BUILDS.includes(build)) errors.push(`Unsupported genome build for LD score compatibility validation: ${build}`);
   if (missing.length) errors.push(`Missing files: ${missing.join(", ")}`);
   if (chromosomeOf(base.split("/").at(-1)) === null) errors.push("Chromosome coverage could not be inferred from the LD score file name. "
     + "Use chromosome-specific files such as 22.bed/22.bim/22.fam or an approved chromosome template.");

@@ -8,10 +8,10 @@
 //    without the haploid males serves those pairs
 //  - a multi-allelic record is listed with its raw REF and ALT list ("A=NA, G,T=NA")
 import { pyRound, pyStr } from "../pyfmt.js";
-import { decodeHaps } from "../../core/haps.js";
 import { TITLE } from "../../core/genome.js";
 import { dedupeLists, vcfAlleles, addWarning, check, failFirst, routeLines, screen, WARNED, sameChromError } from "./common.js";
 import { stats } from "../../core/ld/kernel_js.js";
+import { members, alleleCounts } from "./genotypes.js";
 
 const INTERNAL = { error: "Internal server error. Please contact LDlink admin." };
 
@@ -41,8 +41,7 @@ export async function snpclip(ctx, { snps: text, pop, r2_threshold = 0.1, maf_th
   if (diff > 0) return { error: `${sameChromError(kept, diff)} ${W()}` };
   const entries = [...new Map(found.map(k => [`${k.v.pos}_${k.label}`, k])).values()]; // parse_vcf, unsorted
 
-  const { ids: samples, haploidMales } = await ctx.samples(build, chrom), hbytes = Math.ceil((2 * samples.length) / 8);
-  const panel = await ctx.popIds(pop), idx = samples.flatMap((s, i) => (panel.has(s) ? [i] : []));
+  const mem = await members(ctx, build, chrom, pop), { samples, haploidMales, panel, idx } = mem;
   const rows = [], order = [];
   for (const { label, v } of entries) {
     const row = { ...(await ctx.row(build, chrom, v.selected.row)), chrom };
@@ -56,13 +55,7 @@ export async function snpclip(ctx, { snps: text, pop, r2_threshold = 0.1, maf_th
       set(label, [`chr${chrom}:${v.pos}`, `${row.ref}=NA, ${alts.join(",")}=NA`, "Variant is not biallelic, variant removed."]);
       continue;
     }
-    const bits = decodeHaps(row.haps, hbytes), bit = k => (bits[k >> 3] >> (k & 7)) & 1;
-    let z = 0, n1 = 0;
-    for (const s of idx) {
-      if (row.missing && (row.missing[(2 * s) >> 3] >> ((2 * s) & 7)) & 1) continue;
-      const ks = row.male_haploid && haploidMales.has(s) ? [2 * s] : [2 * s, 2 * s + 1];
-      for (const k of ks) bit(k) ? n1++ : z++;
-    }
+    const [z, n1] = alleleCounts(row, mem);
     if (z + n1 === 0) return INTERNAL; // ZeroDivisionError in calc_maf
     const f0 = z / (z + n1), f1 = n1 / (z + n1), maf = Math.min(f0, f1), [a0, a1] = vcfAlleles(row.ref, row.alt);
     const d = [`chr${chrom}:${v.pos}`, `${a0}=${pyStr(pyRound(f0, 3))}, ${a1}=${pyStr(pyRound(f1, 3))}`];

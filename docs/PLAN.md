@@ -95,6 +95,16 @@ fewer lines, no duplicate of a rule, no stale reference, and no exemption from t
 
    Gates: G3s first, then `node verify/ldlink/compare.js` for each port touched, then full G3 once at the end, plus
    `npm run verify`.
+   **Done** (2026-12-03): one input chain (the planner passes its seed-and-grow lookup to `resolve.js` `resolveInputs`,
+   one rsID-digit parser `rsidDigits`; the `"allele"` select mode gone); `ldlink/genotypes.js` `members` /
+   `alleleCounts` for LDproxy, LDassoc, SNPclip (and LDhap's members); `docPos`, `withWarning` (six spreads),
+   `pyFloat`, `PYINT` in one place each; `ldsc/summary.js` for what LDherit and LDcorrelation share (no port imports
+   another); `ldscore`'s `LDSC_BUILDS` / `AUTOSOMES`; `ctx` grouped and listed in `context.js`'s header; `common.js` in
+   five themed sections. Kept: `common.js` as one file (the set page imports `vcfAlleles`, `cells`, `ldStats` from it),
+   LDpop's and LDhap's own counting loops (LDpop's quirk; LDhap builds haplotypes in the same pass), every `ctx` member
+   (the set page uses them). No parity file is exempt from the 140-character rule any more (baseline 58 → 36 lines). Net
+   +37 lines: the duplicates went (about −60), the wrapped lines and two new file headers came. G1 48 / 48, G3s
+   1,488 / 1,488, `npm run verify` clean, both app drivers clean, full G3 (46 min) 0 differences in every module.
 5. **The app reads in order.**
    - `region.js`: one await per job, its limits named once.
    - `forms.js`: one run flag, no redundant spreads, docs above what they document.

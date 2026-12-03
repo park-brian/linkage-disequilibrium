@@ -9,9 +9,8 @@ import { pdRow } from "../ldsc/pandas.js";
 import { mungeSumstats } from "../ldsc/munge.js";
 import { estimateRg, h2ObsToLiab, parseSumstats } from "../ldsc/regress.js";
 import { ctime, secToStr } from "../ldsc/log.js";
-import { probability, hsqSummary } from "./ldherit.js";
+import { LDSC_POP, probability, hsqSummary } from "../ldsc/summary.js";
 
-const LDSC_POP = /^[A-Za-z0-9_+-]{1,64}$/;
 
 /** _parse_probability_pair: two comma-separated probabilities → "a,b" (each re-printed with ".15g") */
 function probabilityPair(raw, field) {
@@ -61,7 +60,8 @@ export async function ldcorrelation(ctx, { pop, filename, filename2, text, text2
   let P = null, K = null;
   if (String(scale).trim().toLowerCase() === "liability") {
     if (!String(samp_prev).trim() || !String(pop_prev).trim())
-      return { error: "When scale=liability for LDcorrelation, both samp_prev and pop_prev are required as two comma-separated values between 0 and 1." };
+      return { error: "When scale=liability for LDcorrelation, both samp_prev and pop_prev are required as two comma-separated " +
+        "values between 0 and 1." };
     try { P = probabilityPair(samp_prev, "samp_prev").map(Number); K = probabilityPair(pop_prev, "pop_prev").map(Number);
       } catch (e) { return { error: e.message }; }
   }
@@ -81,7 +81,8 @@ export async function ldcorrelation(ctx, { pop, filename, filename2, text, text2
   // run_correlation_command's failure text has no "Second command failed" marker, so the route returns it as the result
   // (LDlink's details are ldsc.py's Python traceback; ours name the cause)
   if (!counts.has(lpop))
-    return `An error occurred while running the second command (exit 1): ldsc.py could not read the LD scores in ${String(pop).trim().toLowerCase()}/`;
+    return "An error occurred while running the second command (exit 1): ldsc.py could not read the LD scores in " +
+      `${String(pop).trim().toLowerCase()}/`;
   const need = new Set(parseSumstats(m1.text, { alleles: true }).map(r => r.SNP)), panel = await ctx.ldscPanel(lpop, need);
   const r = estimateRg(m1.text, m2.text, panel, panel.M);
   const files = [`${base(filename)}.sumstats.gz`, `${base(filename2)}.sumstats.gz`];

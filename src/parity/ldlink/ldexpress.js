@@ -77,6 +77,7 @@ export async function ldexpress(ctx, { snps: text, pop, tissues, r2_d = "r2", r2
     }
   }
   if (!out.length) return { error: "No entries in GTEx are identified using the LDexpress search criteria." };
-  const head = "Query\tRS ID\tPosition\tR2\tD'\tGene Symbol\tGencode ID\tTissue\tNon-effect Allele Freq\tEffect Allele Freq\tEffect Size\tP-value";
+  const head = "Query\tRS ID\tPosition\tR2\tD'\tGene Symbol\tGencode ID\tTissue\tNon-effect Allele Freq\tEffect Allele Freq\t" +
+    "Effect Size\tP-value";
   return { text: [head, ...out].join("\n") + "\n" + (o.warning !== undefined ? `Warning(s):\n${o.warning}` : "") };
 }

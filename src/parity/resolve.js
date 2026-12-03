@@ -8,14 +8,20 @@ import { createDbsnp } from "../core/dbsnp.js";
 import { groupBy } from "../core/util.js";
 import { firstToken, parseCoord } from "./input.js";
 
+/** an input's rsID digits as LDlink reads them (rsid.strip("rs"), then int(): "+" and "_" digit groups allowed) → BigInt
+ *  | null */
+export function rsidDigits(s) {
+  const t = firstToken(s).replace(/^[rs]+|[rs]+$/g, "").trim();
+  return /^[+]?\d+(_\d+)*$/.test(t) ? BigInt(t.replace(/[+_]/g, "")) : null;
+}
+
 /** createResolver(source) or createResolver(root, openFile, { exists }) (createDbsnp's arguments) */
 export function createResolver(root, openFile, opts) {
   const db = createDbsnp(root, openFile, opts);
 
   /** rsIDs → [{ input, rsid, chrom, pos, ref_rsid, found }] in input order (one entry per input, parity: first doc) */
   async function resolveRsids(inputs, build) {
-    const ids = inputs.map(s => { const t = firstToken(s).replace(/^[rs]+|[rs]+$/g, "").trim();
-      return /^[+]?\d+(_\d+)*$/.test(t) ? BigInt(t.replace(/[+_]/g, "")) : null; }); // rsid.strip("rs"); int()
+    const ids = inputs.map(rsidDigits);
     const docs = await db.byRsid(ids.filter(id => id !== null));
     return inputs.map((input, i) => {
       const row = ids[i] === null ? null : docs.get(String(ids[i]))?.[0]; // find_one: the first doc
@@ -51,16 +57,17 @@ export function createResolver(root, openFile, opts) {
    * LDlink's whole input chain for one list (LDmatrix and friends): first token of each input; coordinates →
    * replace_coord_rsid (rsID + "Multiple rsIDs" warning, or the token unchanged); then get_coords on the rsID —
    * so a coordinate's position is its rsID's find_one position, as in LDlink. → [{ input, token, found, rsid,
-   * ref_rsid, chrom, pos, warning? }]
+   * ref_rsid, chrom, pos, warning? }]. rsids(list, build) → the rsIDs' answers in order (default resolveRsids; the
+   * planner passes its seed-and-grow lookup, which answers the same)
    */
-  async function resolveInputs(inputs, build) {
+  async function resolveInputs(inputs, build, { rsids = resolveRsids } = {}) {
     const toks = inputs.map(firstToken);
     const coIdx = toks.map((t, i) => (t && t.slice(0, 2) !== "rs" ? i : -1)).filter(i => i >= 0);
     const co = await resolveCoords(coIdx.map(i => toks[i]), build);
     const asRs = [...toks], warn = new Map();
     coIdx.forEach((i, k) => { if (co[k].rsid) asRs[i] = co[k].rsid; if (co[k].warning) warn.set(i, co[k].warning); });
     const rsIdx = asRs.map((t, i) => (t && t.slice(0, 2) === "rs" ? i : -1)).filter(i => i >= 0);
-    const rs = await resolveRsids(rsIdx.map(i => asRs[i]), build);
+    const rs = await rsids(rsIdx.map(i => asRs[i]), build);
     const byIdx = new Map(rsIdx.map((i, k) => [i, rs[k]]));
     return inputs.map((input, i) => ({ found: false, rsid: null, ref_rsid: null, chrom: null, pos: null, ...byIdx.get(i), input,
       token: toks[i], ...(warn.has(i) ? { warning: warn.get(i) } : {}) }));

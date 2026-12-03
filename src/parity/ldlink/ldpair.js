@@ -2,7 +2,7 @@
 // Returns { error } for a request-level or single-pair error (as LDlink's API does), else [pairResult].
 import { pyRoundRepr as r } from "../pyfmt.js";
 import { TITLE } from "../../core/genome.js";
-import { chrYMessage, vcfAlleles, ldStats, queryVariant, check, failFirst, resolveOne, labelOf } from "./common.js";
+import { chrYMessage, vcfAlleles, ldStats, queryVariant, check, failFirst, resolveOne, labelOf, withWarning } from "./common.js";
 
 const VALID = /^(rs\d+|chr\d+:\d+|chr[X|Y]:\d+)/i; // LDpair.py: re.match (a prefix match)
 
@@ -61,5 +61,5 @@ export async function ldpair(ctx, { var1 = "", var2 = "", pop, build = "grch37" 
   const c = await ctx.withPrepared(build, rows, pop, p => ctx.kernel.counts(p, [0], [1])[0]);
   const t = pairTable(s1.label, s2.label, rows[0], rows[1], c);
   t.snp1.coord = `chr${s1.v.chrom}:${s1.v.pos}`; t.snp2.coord = `chr${s2.v.chrom}:${s2.v.pos}`;
-  return [{ ...t, pair: [var1, var2], ...(o.warning !== undefined ? { warning: o.warning } : {}) }];
+  return [withWarning(o, { ...t, pair: [var1, var2] })];
 }

@@ -68,7 +68,8 @@ export function ldscoreL2(bed, bim, n, { windCm, windKb, mafMin = 0, chunkSize =
   const blockLeft = new Int32Array(m);
   for (let i = 0, j = 0; i < m; i++) { while (j < m && Math.abs(coords[j] - coords[i]) > maxDist) j++; blockLeft[i] = j; }
   if (blockLeft[m - 1] === 0)
-    throw new Error("Do you really want to compute whole-chomosome LD Score? If so, set the --yes-really flag (warning: it will use a lot of time / memory)");
+    throw new Error("Do you really want to compute whole-chomosome LD Score? If so, set the --yes-really flag " +
+      "(warning: it will use a lot of time / memory)");
   // ---- __corSumVarBlocks__ with annot = ones, func = l2_unbiased ----
   const denomN = n > 2 ? n - 2 : n;
   const func = r => { const sq = r * r; return sq - (1 - sq) / denomN; };
