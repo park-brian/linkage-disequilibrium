@@ -24,6 +24,18 @@ async function range(rel, lo, hi, columns) {
     onComplete: r => { rows = r; } });
   return rows; // file order = (key, dump order)
 }
+/** the same rows for a file asked about many times: its columns read whole, once, then filtered by key (a small file: range
+ *  decodes the row groups it touches again for every window) */
+const whole = new Map();
+async function rangeOf(rel, lo, hi, columns) {
+  if (!whole.has(rel)) whole.set(rel, (async () => {
+    const { file, metadata } = await open(rel); let rows = [];
+    await parquetRead({ file, metadata, compressors, rowFormat: "object", columns, onComplete: r => { rows = r; } });
+    return { rows, keys: Float64Array.from(rows, r => Number(r.key)) }; // exact: keys stay below 2^53
+  })());
+  const { rows, keys } = await whole.get(rel), a = Number(lo), b = Number(hi);
+  return rows.filter((_, i) => keys[i] >= a && keys[i] <= b);
+}
 async function points(rel, column, keys, columns) {
   const { file, metadata } = await open(rel);
   return (await sortedLookup({ file, metadata, column, keys, columns, compressors })).rows; // file order
@@ -45,7 +57,7 @@ for (const b of ["37", "38"]) {
   { // recombination ranges
     const cases = load(`parity_recomb${b}.json`), bad = [];
     for (const c of cases) {
-      const rows = await range(`${dir}/recomb.parquet`, key(c.c, Math.max(0, c.lo)), key(c.c, c.hi), ["key", "rate"]);
+      const rows = await rangeOf(`${dir}/recomb.parquet`, key(c.c, Math.max(0, c.lo)), key(c.c, c.hi), ["key", "rate"]);
       const pos = rows.map(r => Number(BigInt(r.key) % 1_000_000_000n)), sum = rows.reduce((a, r) => a + r.rate, 0);
       const exp = c.positions ?? [];
       if (rows.length !== c.n || pos.some((p, i) => p !== exp[i]) || Math.abs(sum - (c.rate_sum ?? 0)) > 1e-6 * Math.max(1,
@@ -57,7 +69,7 @@ for (const b of ["37", "38"]) {
     const cases = load(`parity_genes${b}.json`), bad = [];
     for (const c of cases) {
       // overlap: txStart <= hi and txEnd >= lo; key = chrom*1e9 + txStart, so scan keys up to hi and filter txEnd
-      const rows = (await range(`${dir}/genes.parquet`, key(c.chrom, 0), key(c.chrom, c.hi), ["key", "name", "txStart",
+      const rows = (await rangeOf(`${dir}/genes.parquet`, key(c.chrom, 0), key(c.chrom, c.hi), ["key", "name", "txStart",
         "txEnd"])).filter(r => r.txEnd >= c.lo);
       const got = rows.map(r => `${r.name}@${r.txStart}-${r.txEnd}`).sort(), exp = [...(c.transcripts ?? [])].sort();
       if (got.length !== exp.length || got.some((g, i) => g !== exp[i])) bad.push({ chrom: c.chrom, lo: c.lo, expected: exp.length,
@@ -68,7 +80,7 @@ for (const b of ["37", "38"]) {
   { // GWAS window (index order = (position, dump order))
     const cases = load(`parity_gwas${b}.json`), bad = [];
     for (const c of cases) {
-      const rows = await range(`${dir}/gwas.parquet`, key(c.c, c.lo), key(c.c, c.hi), ["key", "pubmedid", "snp_id_current", "trait"]);
+      const rows = await rangeOf(`${dir}/gwas.parquet`, key(c.c, c.lo), key(c.c, c.hi), ["key", "pubmedid", "snp_id_current", "trait"]);
       const got = rows.map(r => `${r.pubmedid ?? ""}|${r.snp_id_current ?? ""}|${r.trait ?? ""}`), exp = c.records ?? [];
       if (got.length !== exp.length || got.some((g, i) => g !== exp[i])) bad.push({ c: c.c, lo: c.lo, expected: exp.length,
         got: got.length });

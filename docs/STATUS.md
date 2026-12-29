@@ -26,9 +26,9 @@
 | G1 | `npm test` | 48 / 48 (docs and usage lines, line length, layers, the correctness lint, K5, D1 panels, F1 numpy formatting, the core LD API against the ports, set operations included, the core annotation reads) | 2026-11-30 |
 | G2 | `npm run verify` | planner, parity (12 checks), annotations (incl. 34,805 range-track rows): 0 differences · kernel vs LDlink math, chr1 and chrX (masked): 0 failures · row selection 22,000 / 22,000 (parity and allele) · ldsc ≤ 3e-14 relative | 2026-11-23 (final code) |
 | G3 | `npm run verify:ldlink` | LDmatrix 30/30 · LDpair 416/429 + 13 tie order (LDlink randomizes ties) · LDpop 537/537 · LDhap 70/70 · LDproxy 57/57 · SNPclip 49/49 · SNPchip 66/66 · LDtrait 55/55 · LDexpress 58/58 · LDassoc 21/21 · sumstats (the upload normalizer) 30/30 · LDherit 36/36 · LDcorrelation 23/24 + 1 degenerate_z (rg = 1, se ≈ 1e-7) · LDscore 26/26, uploads included | 2026-12-03 (after the review's slice 4) |
-| G3s | `npm run verify:snapshot` | 1,488 / 1,488 hashes (48 added for uploads, none changed); also in CI over CloudFront; again over CloudFront after the slice 1b files were published | 2026-11-28 |
+| G3s | `npm run verify:snapshot` | 1,488 / 1,488 hashes (48 added for uploads, none changed); also in CI over CloudFront; again over CloudFront after the slice 1b files were published | 2026-12-29 (130 s, dealt out to 8 processes) |
 | G4 | `npm run verify:app` | 14 / 14 views in headless Chromium, no page or console errors, every figure's pixels unchanged through the cleanup, a run abandoned by a module switch shows nothing, back returns to the inputs; coverage `app/` 94.9%, `src/` 87% (snapshot: 92%); the built site ran LDproxy on the local release | 2026-11-23 (final code) |
-| CI | `.github/workflows/checks.yml` (every pull request and push; Pages deploys only after it) | unit tests without data; the parity snapshot over CloudFront, 1,440 / 1,440 (20 min, 1.1 GB); every view against CloudFront, 14 / 14. A one-word change to an LDpair message turns it red | 2026-11-24 |
+| CI | `.github/workflows/checks.yml` (every pull request and push; Pages deploys only after it) | unit tests without data; the parity snapshot over CloudFront, 1,440 / 1,440 (20 min, 1.1 GB); every view against CloudFront, 14 / 14. A one-word change to an LDpair message turns it red. Since 2026-12-29 the snapshot runs in parallel there too, and the set page is driven as well | 2026-12-29 |
 
 ## Speed (the live site in Chromium, 2026-11-27; `bench/live.js`)
 
@@ -109,7 +109,7 @@ Eleven slices, committed on `restructure`, not pushed. What changed for a reader
 - **Two layers:** `src/core` (reads return every match in file order; the LD kernel; `core/ld.js`, an LD API with
   numbers and typed errors) and `src/parity` (LDlink's choices, messages and formatting, the 13 ports). A test keeps
   core from importing parity.
-- **Gates that fail**, a 13-minute parity snapshot (`verify:snapshot`) for most changes, the app driven in Chromium
+- **Gates that fail**, a parity snapshot (13 minutes then, 2 now) (`verify:snapshot`) for most changes, the app driven in Chromium
   (`verify:app`), coverage (`npm run coverage`, `coverage:snapshot`).
 - **One read path** for lookups and ranges (each column on its own pages): 512 rsIDs 13.8 → 8.4 MB.
 - **The bugs of the review fixed:** kernel arena reuse, poisoned caches, missing files, stale results, pointer

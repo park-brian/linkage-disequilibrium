@@ -117,6 +117,12 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
    - `verify:set` in CI, so a change to the shared views is checked on both pages.
 
    Gates: the parallel run reports the same totals as the serial one; a broken port still fails it.
+   **Done** (2026-12-29): the snapshot deals every n-th case of every module to 8 processes (no per-module logic, so CI
+   needs no matrix): about 13 min → 130 s, 1,488 / 1,488. 16 processes are no faster: an LDherit case takes about 6 s
+   alone and 29 s among 16. The data verifiers run together: about 10 min → 73 s, helped by reading the small annotation
+   files once instead of per window (290 → 36 s, the same report). Seen to fail: a changed hash, a process that dies, a
+   failing data step. `verify:set` runs in CI. Found on the way: one SNPclip case (1,500 rsIDs) takes 56 s decoding the
+   same pages for each variant, which slice 6 removes.
 6. **One read path** (`src/core/parquet.js`, 33 lines shorter in the prototype).
    - Today points and ranges take two paths, and every read decodes its pages again (LDtrait decodes nearly the same
      1 Mb window eight times). One path: the page indexes of every column at once, then pages, each decoded once and

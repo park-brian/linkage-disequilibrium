@@ -2,7 +2,7 @@
 #   unit    npm test without the release (LD_SKIP_DATA=1): unit tests, docs and usage lines, line length, layers
 #   parity  the parity snapshot over HTTP from the hosted release (LD_DATA_URL): every LDlink comparison case through
 #           the ports, against verify/ldlink/snapshot.json (the hashes of code that passed the full LDlink comparison)
-#   app     every view in headless Chromium against the hosted release (verify/app/run.js --data)
+#   app     every view of both pages in headless Chromium against the hosted release (verify/app/run.js and set.js --data)
 # The full LDlink comparison (npm run verify:ldlink) and the data verifiers need the local oracle and release; they
 # stay local (AGENTS.md).
 name: checks
@@ -57,3 +57,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: test -n "$LD_DATA_URL" || { echo "set the repository variable LD_DATA_URL (the release's URL)"; exit 1; }
       - run: node verify/app/run.js --data "$LD_DATA_URL"
+      - run: node verify/app/set.js --data "$LD_DATA_URL"
