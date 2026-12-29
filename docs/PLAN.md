@@ -105,24 +105,64 @@ fewer lines, no duplicate of a rule, no stale reference, and no exemption from t
    (the set page uses them). No parity file is exempt from the 140-character rule any more (baseline 58 → 36 lines). Net
    +37 lines: the duplicates went (about −60), the wrapped lines and two new file headers came. G1 48 / 48, G3s
    1,488 / 1,488, `npm run verify` clean, both app drivers clean, full G3 (46 min) 0 differences in every module.
-5. **The app reads in order.**
-   - `region.js`: one await per job, its limits named once.
-   - `forms.js`: one run flag, no redundant spreads, docs above what they document.
-   - The status line in `render.js` built in parts.
-   - `openRelease()` in `site.js` for the boot both pages repeat; the set page can adopt it.
+**Replanned 2026-12-29**, from measurements (prototypes tried, checked and put back; the patches are kept outside the
+repo). The earlier work cut requests and bytes; nobody had measured **depth**, the reads a run waits for one after
+another. At 100 ms per read: LDpair 11 round trips, LDmatrix 12, LDtrait 21, LDexpress 45, LDproxy 49. Over a network
+that waiting outweighs the computing. The slices below replace the old 5 and 6.
+
+5. **The gates in parallel** (first: every later slice runs them).
+   - `verify/ldlink/snapshot.js` one process per module: measured 208 s, against about 13 min in sequence, 1,488 / 1,488.
+   - The same split in CI (a matrix by module) and in `verify/run.sh data` (its steps do not depend on each other). The
+     comparison with the local LDlink stays serial: one oracle serves it.
    - `verify:set` in CI, so a change to the shared views is checked on both pages.
 
-   Gates: G1, both app drivers, CI.
-6. **The reading order, written down.** `docs/ARCHITECTURE.md` opens with the story, the files to read in order (core,
-   then parity, then app, then tooling), and loses what slices 3–5 made redundant. Gates: the docs check.
+   Gates: the parallel run reports the same totals as the serial one; a broken port still fails it.
+6. **One read path** (`src/core/parquet.js`, 33 lines shorter in the prototype).
+   - Today points and ranges take two paths, and every read decodes its pages again (LDtrait decodes nearly the same
+     1 Mb window eight times). One path: the page indexes of every column at once, then pages, each decoded once and
+     kept.
+   - Keys compared as numbers, not strings (31% of LDproxy's warm run); the three MAF tiers read together.
+   - The kept pages need a bound: a 5 Mb read of every tier held 134 MB, against 59 MB today. Least recently used
+     pages go first; the bound is chosen by measuring.
 
-**Expected size:** about 300 lines less (the reviews' estimates: bench −120, core −60, parity −90, app and verify
-−50), three fewer files that do two jobs, and the long-line baseline down from 63 lines to the generated or vendored
-files only.
+   Measured: LDtrait 940 → 345 ms, LDmatrix 305 → 127 ms (local); LDproxy 49 → 31 round trips; snapshot 1,488 / 1,488.
+   Gates: G1, `npm run verify`, G3s, both app drivers, memory after a 5 Mb region.
+7. **Ask early.** A port names the reads it will need as soon as it knows its variant, and does not wait for them; the
+   sequential code, LDlink's order kept, then finds them in memory. A wrong guess costs bytes, never a wrong answer.
+   LDproxy first (dbSNP, FORGEdb, RegulomeDB, the panels), then LDexpress and LDtrait, whose queries run one by one.
+
+   Measured on LDproxy at 50 ms per read, with slice 6: 3.9 → 1.6 s, 11 fewer requests, the same output. LDexpress with
+   slice 6 alone: 3.3 → 2.7 s. Gates: G3s, round trips per port recorded in STATUS and checked by a test (a budget, so
+   depth cannot creep back).
+8. **No import map.** One file, `src/deps.js`, names the two packages by path (hyparquet; fzstd, since all 315,483 column
+   chunks of the release are ZSTD); nothing else in `src/` or `app/` imports a package. Gone: the import map in
+   `index.html`, its rewriting in `tools/build_site.js`, the brotli, gzip, lz4 and snappy decoders the page downloads and
+   never runs, and the rule that worker code may not import packages. Startup: 107 → 90 requests, about 166 KB less.
+   `hyparquet-compressors` becomes a development dependency (the pipeline and verifiers read other codecs).
+   `app/set.html` keeps its map, harmlessly, until the visual session drops it. Gates: G1, both app drivers, the built
+   site.
+9. **The engine in a worker, the page only a page.** `app/engine.js` runs in one worker: it opens the release and
+   answers `run(module, inputs)` and the few reads the views make. The page draws forms and results, and never blocks.
+   - Measured: LDherit freezes the page for 1,761 ms today, 7 ms from a worker, for about the same total time.
+   - It takes in the old slice 5: `main.js` loses its boot, `forms.js` its two run flags, `region.js` its limits named
+     once and one await per job; the status line in `render.js` is built in parts.
+   - The set page stays on the page thread until slice 4 of the previous plan: it passes functions to
+     `ctx.withPrepared`, which cannot cross to a worker. `ctx.ld` calls can.
+
+   Gates: G1, both app drivers (figure hashes), the longest freeze per view recorded by `bench/live.js`.
+10. **The reading order, written down.** `docs/ARCHITECTURE.md` opens with the story (core, parity, app, tooling);
+    STATUS keeps only the present, its finished sections going to history. Also put back above `rsAnnotations` its
+    comment, which slice 4 left above `docPos`'s line gap. Gates: the docs check.
+
+**Tried or considered, and left out:** every file's footer in one bundle (21.5 MB together); the browser's own zstd
+(Chromium 159 has none); a bundler (a build step to gain what one file of paths gives).
+
+**Size, honestly:** slices 1–4 took 212 lines out of tooling and put 119 back while giving each file one job, not the
+"300 fewer" first written here. From here the aim is depth, freezes and downloads; lines fall where a second path or a
+shim disappears (6, 8), not as a goal.
 
 ## Waits for your OK
 
-- Whether slice 4 goes before or after the visual session moves the set page (slice 4 is smaller once it has).
 - Still open: the published verifier reports under `ldlink-parquet/v5/`; the bucket's `v2/`–`v4/` (94 GB); the
   backups and scratch folders this work left in `$LD_DATA` (`rsid_backup_2026-12-01/`, `annot_backup_2026-11-28/`,
   `scratch_*`); about 870 GB of regenerable intermediates in `$LD_DATA`.
