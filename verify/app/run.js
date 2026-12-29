@@ -60,12 +60,13 @@ try {
       document.querySelector('#modules a[href="#LDhap"]').click();
     });
     obs.observe(document.querySelector("#status"), { childList: true, characterData: true, subtree: true });
-    location.hash = "#LDpair?var1=rs12465506&var2=rs12613955&run=1"; // uncached inputs: the run reads the release
+    // variants no view above reads: decoded pages are kept, and a run that waits for nothing ends before the switch
+    location.hash = "#LDpair?var1=rs1421085&var2=rs9939609&run=1";
     for (const t0 = Date.now(); !started; await wait(10)) if (Date.now() - t0 > 30_000) return { status: st(), out: "never ran" };
     await wait(3000);
     return { status: st(), out: document.querySelector("#output").textContent };
   });
-  if (stale.out === "never ran" || stale.out.includes("rs12465506") || stale.status.startsWith("LDpair"))
+  if (stale.out === "never ran" || stale.out.includes("rs1421085") || stale.status.startsWith("LDpair"))
     problems.push(`stale LDpair result shown after switching: ${JSON.stringify(stale)}`);
   await page.goBack(); await page.waitForTimeout(300);
   if (!(await page.evaluate(() => location.hash)).startsWith("#LDpair")) problems.push("back did not return to LDpair");

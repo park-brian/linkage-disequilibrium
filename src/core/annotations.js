@@ -40,7 +40,7 @@ export function createAnnotations(file) {
     const out = new Map(positions.map(p => [p, []]));
     if (!positions.length) return out;
     const { file: f, metadata } = await need(path(track, build));
-    const { rows } = await sortedLookup({ file: f, metadata, column: "key", keys: [...out.keys()].map(p => gkey(chrom, p)),
+    const rows = await sortedLookup({ file: f, metadata, column: "key", keys: [...out.keys()].map(p => gkey(chrom, p)),
       columns: ["key", ...columns], compressors });
     for (const r of withPos(rows)) out.get(r.pos).push(r);
     return out;
@@ -61,7 +61,7 @@ export function createAnnotations(file) {
     const keys = [...new Set(ids.map(String))].map(BigInt);
     if (!keys.length) return new Map();
     const { file: f, metadata } = await need("annotations/forge_rsid.parquet");
-    return groupBy((await sortedLookup({ file: f, metadata, column: "rsid", keys, columns: ["rsid", "score"], compressors })).rows,
+    return groupBy(await sortedLookup({ file: f, metadata, column: "rsid", keys, columns: ["rsid", "score"], compressors }),
       r => String(r.rsid));
   }
   const tables = Object.fromEntries(Object.entries(TABLES).map(([name, columns]) => [name, once(async () => {

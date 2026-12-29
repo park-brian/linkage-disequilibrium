@@ -12,7 +12,7 @@ import { getSeparators } from "../src/parity/ldsc/regress.js";
 import { pyFixed3 } from "../src/parity/ldsc/l2.js";
 import { parseCoord } from "../src/parity/input.js";
 import { isNotFound, required } from "../src/core/source.js";
-import { memo, once } from "../src/core/util.js";
+import { boundedMemo, limiter, memo, once } from "../src/core/util.js";
 import { cached } from "../src/core/parquet.js";
 import { overlapping, overlaps, posRange } from "../src/core/genotypes.js";
 import { RELEASE, PANELS } from "../tools/config.js";
@@ -142,8 +142,8 @@ test("readers return binary haps/missing as bytes, not UTF-8 strings (sparse tie
   assert.ok(scan.length > 0);
   for (const r of scan) assert.ok(r.haps instanceof Uint8Array, "rangeScan haps");
   const look = await sortedLookup({ file, metadata, column: "pos", keys: [scan[0].pos], columns: ["pos", "haps"], compressors });
-  assert.ok(look.rows[0].haps instanceof Uint8Array, "sortedLookup haps");
-  assert.deepEqual([...look.rows[0].haps], [...scan.find(r => r.pos === scan[0].pos).haps]);
+  assert.ok(look[0].haps instanceof Uint8Array, "sortedLookup haps");
+  assert.deepEqual([...look[0].haps], [...scan.find(r => r.pos === scan[0].pos).haps]);
 });
 
 // ---------- K1: kernel doubles == LDlink's LD_calcs, thresholds on doubles, Python round(x, 3) ----------
@@ -235,7 +235,7 @@ test("P6: sortedLookup matches keys even when columns omit the key column", need
   const some = (await rangeScan({ file, metadata, column: "pos", lo: 16050000, hi: 16060000, columns: ["pos"], compressors })).slice(0,
     5).map(r => r.pos);
   const got = await sortedLookup({ file, metadata, column: "pos", keys: some, columns: ["ref"], compressors });
-  assert.deepEqual(got.rows.map(r => r.pos).sort((a, b) => a - b), [...new Set(some)].sort((a, b) => a - b));
+  assert.deepEqual(got.map(r => r.pos).sort((a, b) => a - b), [...new Set(some)].sort((a, b) => a - b));
 });
 test("L5: --ld-wind of 0 is rejected like ldsc (np.array(..., dtype=bool)); the set window wins", async () => {
   const { ldscoreL2 } = await import("../src/parity/ldsc/l2.js");
@@ -389,6 +389,55 @@ test("caches drop a failed read: memo, once, cached() retry; required() names an
     assert.equal(n, 2, `one retry, then cached (byteLength ${byteLength})`);
   }
   await assert.rejects(required(async () => null)("x/y.parquet"), /the release has no x\/y\.parquet/);
+});
+
+test("boundedMemo: forgets the least recently used past its limit, never what is loading; a failure is retried", async () => {
+  const get = boundedMemo(10, v => v.length); let loads = 0;
+  const load = (k, n = 4) => get(k, async () => { loads++; return "x".repeat(n); });
+  await load("a"); await load("b"); await load("a"); assert.equal(loads, 2); // held
+  await load("c"); assert.equal(loads, 3); // 12 > 10: b goes (a was used since)
+  await load("a"); assert.equal(loads, 3);
+  await load("b"); assert.equal(loads, 4); // c goes
+  assert.equal((await load("big", 50)).length, 50); // larger than the limit: answered, not held
+  await load("big", 50); assert.equal(loads, 6);
+  let release; const slow = get("slow", () => new Promise(r => { release = r; }));
+  await load("d", 9); assert.equal(get("slow", () => assert.fail("asked twice while loading")), slow);
+  release("ok"); assert.equal(await slow, "ok");
+  await assert.rejects(get("bad", async () => { throw new Error("network"); }));
+  assert.equal(await get("bad", async () => "ok"), "ok");
+});
+
+test("limiter: at most n at once, every task runs, in order, a failure frees its place", async () => {
+  const run = limiter(3), order = []; let now = 0, most = 0;
+  const all = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => run(async () => {
+    order.push(i); most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 1)); now--;
+    if (i % 4 === 0) throw new Error("x"); return i;
+  })));
+  assert.equal(most, 3); assert.deepEqual(order, Array.from({ length: 20 }, (_, i) => i));
+  assert.equal(all.filter(r => r.status === "fulfilled").length, 15);
+});
+
+test("read path: ranges and points equal hyparquet's own full read, in file order, for Number and BigInt keys", needData, async () => {
+  haveRelease();
+  const { asyncBufferFromFile, parquetMetadataAsync, parquetRead } = await import("hyparquet");
+  const { compressors } = await import("hyparquet-compressors");
+  const { sortedLookup, rangeScan } = await import("../src/core/parquet.js");
+  for (const [rel, column, others] of [["annotations/grch37/gwas.parquet", "key", ["trait", "p_value"]],
+    ["dbsnp/duplicated_rsids.parquet", "rsid", []], ["genotypes/grch37/chr22.low.parquet", "pos", ["ref", "vcf_order", "haps"]]]) {
+    const file = await asyncBufferFromFile(`${RELEASE}/${rel}`), metadata = await parquetMetadataAsync(file);
+    const src = { file, metadata, compressors };
+    let all; const rowEnd = Math.min(60_000, Number(metadata.num_rows));
+    await parquetRead({ ...src, columns: [column, ...others], rowEnd, rowFormat: "object", utf8: false, onComplete: r => { all = r; } });
+    const pick = f => all[Math.floor(f * (all.length - 2))][column];
+    for (const [f, g] of [[0, 0], [0.1, 0.12], [0.5, 0.9]]) {
+      const lo = pick(f), hi = pick(g);
+      assert.deepEqual(await rangeScan({ ...src, column, lo, hi, columns: [column, ...others] }),
+        all.filter(r => r[column] >= lo && r[column] <= hi));
+    }
+    const keys = [0.9, 0.3, 0.3, 0.301, 0.02].map(pick), want = all.filter(r => keys.includes(r[column]));
+    for (const as of [Number, BigInt]) assert.deepEqual(await sortedLookup({ ...src, column, keys: keys.map(as), columns: others }), want);
+    assert.deepEqual(await sortedLookup({ ...src, column, keys: [], columns: others }), []);
+  }
 });
 
 test("posRange / overlapping = the per-position filter (same rows, input order), random rows with duplicates", () => {

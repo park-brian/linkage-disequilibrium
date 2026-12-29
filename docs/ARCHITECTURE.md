@@ -41,9 +41,9 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | module | one line |
 |---|---|
 | `core/genome.js` | chromosome codes and names, genome keys, the `BUILDS` table, tier paths |
-| `core/util.js` | `memo` / `once` (promises that forget a failure), `pool` (bounded concurrency), `groupBy` |
+| `core/util.js` | `memo` / `once` (promises that forget a failure), `boundedMemo` (the same, least recently used forgotten past a limit), `limiter` / `pool` (bounded concurrency), `groupBy` |
 | `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv`; `createSource({ manifest })` takes sizes and membership from it |
-| `core/parquet.js` | page-index reads: `sortedLookup` (point keys), `rangeScan` (key range); `cached`, `coalesce` (reads issued together share Range requests) |
+| `core/parquet.js` | page-index reads through one path that decodes a page once and keeps it (64 MB): `sortedLookup` (point keys), `rangeScan` (key range); `cached`, `coalesce` (reads issued together share Range requests) |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`); allele-aware selection (`pickAllele`) |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |

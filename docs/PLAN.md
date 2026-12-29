@@ -123,7 +123,7 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
    files once instead of per window (290 → 36 s, the same report). Seen to fail: a changed hash, a process that dies, a
    failing data step. `verify:set` runs in CI. Found on the way: one SNPclip case (1,500 rsIDs) takes 56 s decoding the
    same pages for each variant, which slice 6 removes.
-6. **One read path** (`src/core/parquet.js`, 33 lines shorter in the prototype).
+6. **One read path** (`src/core/parquet.js`).
    - Today points and ranges take two paths, and every read decodes its pages again (LDtrait decodes nearly the same
      1 Mb window eight times). One path: the page indexes of every column at once, then pages, each decoded once and
      kept.
@@ -133,6 +133,13 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
 
    Measured: LDtrait 940 → 345 ms, LDmatrix 305 → 127 ms (local); LDproxy 49 → 31 round trips; snapshot 1,488 / 1,488.
    Gates: G1, `npm run verify`, G3s, both app drivers, memory after a 5 Mb region.
+   **Done** (2026-12-29): `parquet.js` 170 → 148 lines with one path and none of the options no one passed. Decoded pages
+   are kept up to 64 MB (`boundedMemo`: where LDtrait's gain levels off; about 80 MB more held than keeping nothing). At
+   50 ms per read: LDproxy 3.8 → 2.5 s, LDtrait 2.1 → 1.2 s, LDexpress 3.4 → 2.7 s, LDmatrix 1.0 → 0.7 s, LDpair 0.9 →
+   0.7 s, fewer requests and bytes. SNPclip on 1,500 rsIDs: 36 → 1.3 s. A first version read without a bound and ran out
+   of file handles on bulk lookups, which `npm run verify` caught; `limiter` bounds the reads of every call together.
+   Fixed on the way: `npm run verify` passed while a unit test failed. In CI the parity job took 472 s (about 20 min
+   before slice 5).
 7. **Ask early.** A port names the reads it will need as soon as it knows its variant, and does not wait for them; the
    sequential code, LDlink's order kept, then finds them in memory. A wrong guess costs bytes, never a wrong answer.
    LDproxy first (dbSNP, FORGEdb, RegulomeDB, the panels), then LDexpress and LDtrait, whose queries run one by one.

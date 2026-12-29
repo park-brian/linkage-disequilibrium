@@ -90,13 +90,12 @@ export function createGenotypes(fileOrNull) {
   }
   /** every row overlapping [lo, hi] (tabix semantics: pos ≤ hi and pos + len(ref) − 1 ≥ lo), in the given MAF tiers (all by default), VCF order */
   async function windowRows(build, chrom, lo, hi, tiers = TIERS) {
-    const out = [];
-    for (const tier of tiers) {
+    const parts = await Promise.all(tiers.map(async tier => {
       const { file: f, metadata } = await file(tierPath(build, chrom, tier)), reach = +kv(metadata).max_ref_len - 1;
-      for (const r of await rangeScan({ file: f, metadata, column: "pos", lo: lo - reach, hi, columns: colsOf(metadata), compressors }))
-        if (r.pos + r.ref.length - 1 >= lo) out.push(r);
-    }
-    return out.sort((a, b) => a.vcf_order - b.vcf_order);
+      const rows = await rangeScan({ file: f, metadata, column: "pos", lo: lo - reach, hi, columns: colsOf(metadata), compressors });
+      return rows.filter(r => r.pos + r.ref.length - 1 >= lo);
+    }));
+    return parts.flat().sort((a, b) => a.vcf_order - b.vcf_order);
   }
   /** sample IDs and haploid-male sample indexes of a chromosome (key-value metadata of its common tier) */
   async function samples(build, chrom) {

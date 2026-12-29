@@ -48,7 +48,7 @@ export function createRsidLocator({ file, has = () => true }) {
       return { results: await direct(all), labels: labelled, plan: { strategy: "direct", n: ids.length } };
     const dupFile = await file("dbsnp/duplicated_rsids.parquet"); // absent: no duplicates
     const dups = new Set(dupFile ? (await sortedLookup({ ...dupFile, column: "rsid", keys: ids.filter(x => x !== null), columns: ["rsid"],
-      compressors })).rows.map(r => String(r.rsid)) : []);
+      compressors })).map(r => String(r.rsid)) : []);
     let pending = all.filter(i => ids[i] !== null && !dups.has(String(ids[i])));
     const results = new Map(), windows = [], plan = { strategy: "grow", n: ids.length, duplicated: dups.size, seeds: 0, scans: 0 };
     for (let dry = 0; pending.length && dry < GROW.patience;) {

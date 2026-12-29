@@ -22,7 +22,7 @@ export function createDbsnp(root, openFile, { exists } = {}) {
   const { file: open } = typeof root === "object" ? root : createSource(root, openFile, { exists });
   const read = async (path, column, keys, columns) => {
     const f = keys.length ? await open(path) : null;
-    return f ? (await sortedLookup({ file: f.file, metadata: f.metadata, column, keys, columns, compressors })).rows : [];
+    return f ? sortedLookup({ ...f, column, keys, columns, compressors }) : [];
   };
   /** rsIDs (BigInt) → Map(String(rsid) → [docs in dump order]); columns from rsid, ref_rsid, chrom, key37, key38 */
   async function byRsid(ids, columns = ["rsid", "ref_rsid", "chrom", "key37", "key38"]) {

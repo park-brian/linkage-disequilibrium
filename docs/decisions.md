@@ -142,6 +142,27 @@ scan pricing stay.
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
 
+## One read path, decoded pages kept up to 64 MB (2026-12-29)
+
+**Context:** point lookups and ranges had separate paths, and every read decoded its pages again: LDtrait read nearly
+the same 1 Mb window once per variant, SNPclip the same pages once per rsID. Reads were also issued in more steps than
+needed (the key's page index, then the key pages, then the other columns' indexes, then their pages; the MAF tiers one
+after another), and each step waits for the network.
+
+**Decision:** `matchRows` fetches every column's page index at once and serves both kinds of read; a page is decoded once
+and kept. Time by limit (local; LDtrait on 8 variants, SNPclip on 1,500, then a 5 Mb read of every tier; what stays in
+memory afterwards):
+
+| limit | LDtrait | SNPclip | 5 Mb, again | kept |
+|---|---|---|---|---|
+| none kept | 1.19 s | 36.1 s | 0.34 s | 90 MB |
+| 16 MB | 1.14 s | 2.7 s | 0.33 s | 107 MB |
+| 32 MB | 0.88 s | 1.2 s | 0.32 s | 121 MB |
+| **64 MB** | 0.42 s | 1.3 s | 0.21 s | 170 MB |
+| 128 MB | 0.39 s | 1.3 s | 0.09 s | 149 MB |
+
+At most 400 reads are in flight over all calls: unbounded, a list of thousands opens as many files.
+
 ## Big rsID lists: seed and grow, three index columns (2026-12-01)
 
 **Context:** the strategy from the restructure looked 32 sampled rsIDs up directly to find a list's regions, scanned

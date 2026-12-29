@@ -20,7 +20,7 @@ step() { # name cmd...
 vcf() { echo "$G/ALL.chr$1.phase3_shapeit2_mvncall_integrated_v5.20130502.genotypes.vcf.gz"; }
 if [ "$WHAT" != ldlink ]; then
   # from the repo (node --test globs are cwd-relative); zero tests run is a failure, not a pass
-  step tests          bash -c 'cd "$REPO" && node --test "test/*.test.js" | tee /dev/stderr | grep -qE "^ℹ tests [1-9]"' &
+  step tests          bash -c 'set -o pipefail; cd "$REPO" && node --test "test/*.test.js" | tee /dev/stderr | grep -E "^ℹ tests [1-9]"' &
   step verify_planner node "$V/data/planner.js" "$REL" &
   step verify_parity  node "$V/data/parity.js" "$REL" &
   step verify_annot   node "$V/data/annotations.js" "$REL" &
