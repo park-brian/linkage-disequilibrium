@@ -8,19 +8,28 @@ import { readFileSync } from "node:fs";
 import { RELEASE } from "../tools/config.js";
 
 const needData = { skip: process.env.LD_SKIP_DATA === "1" && "LD_SKIP_DATA=1" };
-const QUIET = 12; // ms without a new read before a round trip is answered
+/** turns of the event loop with no new read, and none still on the disk, before a round trip is answered. Turns, not ms:
+ *  decoding can hold the loop for longer than any wait worth choosing, and is one turn however slow the machine. */
+const QUIET = 4;
 
 /** an opener whose reads are answered in waves → { open, count() → { trips, requests, MB } } */
 async function inWaves() {
   const { asyncBufferFromFile } = await import("hyparquet"), { cached, coalesce } = await import("../src/core/parquet.js");
-  let held = [], timer, trips = 0, requests = 0, bytes = 0;
-  const release = () => { const now = held; held = []; trips++; for (const go of now) go(); };
+  let held = [], quiet = 0, onDisk = 0, ticking = false, trips = 0, requests = 0, bytes = 0;
+  function tick() {
+    if (!onDisk && ++quiet > QUIET) { const now = held; held = []; quiet = 0; trips++; for (const go of now) go(); }
+    ticking = onDisk > 0 || held.length > 0;
+    if (ticking) setTimeout(tick, 1);
+  }
+  const disk = async work => {
+    onDisk++; quiet = 0;
+    try { return await work; } finally { onDisk--; quiet = 0; }
+  };
   const open = async path => {
-    const f = await asyncBufferFromFile(path);
+    const f = await disk(asyncBufferFromFile(path));
     return cached(coalesce({ byteLength: f.byteLength, async slice(s, e = f.byteLength) {
-      requests++; bytes += e - s; const got = f.slice(s, e);
-      clearTimeout(timer); timer = setTimeout(release, QUIET);
-      await new Promise(go => held.push(go));
+      requests++; bytes += e - s; const got = await disk(f.slice(s, e));
+      await new Promise(go => { held.push(go); if (!ticking) { ticking = true; setTimeout(tick, 1); } });
       return got;
     } }));
   };
@@ -47,12 +56,12 @@ async function depth(name) {
   const o = await port(ctx, args, ...rest); assert.ok(!o?.error, `${name}: ${o?.error}`);
   return waves.count();
 }
-/** round trips allowed: as measured (2026-12-29), and up to 2 more, since a busy machine can split one wait in two. Lower
- *  a number when a port improves; a higher one needs a reason. */
-const BUDGET = { ldpair: 8, ldpop: 8, ldmatrix: 8, ldhap: 8, snpclip: 8, ldtrait: 10, ldexpress: 15, ldproxy: 12, ldassoc: 8 };
+/** round trips allowed: as measured (2026-12-30), the same on a busy machine; LDproxy takes 12 or 13, as its early reads
+ *  race the others. Lower a number when a port improves; a higher one needs a reason. */
+const BUDGET = { ldpair: 8, ldpop: 8, ldmatrix: 8, ldhap: 8, snpclip: 8, ldtrait: 10, ldexpress: 15, ldproxy: 13, ldassoc: 8 };
 if (process.argv.includes("--print")) for (const name of Object.keys(RUNS)) console.log(name.padEnd(10), JSON.stringify(await depth(name)));
 else test("round trips: no port waits for more reads in turn than its budget", needData, async () => {
   for (const [name, trips] of Object.entries(BUDGET)) {
-    const got = await depth(name); assert.ok(got.trips <= trips + 2, `${name}: ${got.trips} round trips, budget ${trips}`);
+    const got = await depth(name); assert.ok(got.trips <= trips, `${name}: ${got.trips} round trips, budget ${trips}`);
   }
 });
