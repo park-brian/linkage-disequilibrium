@@ -9,6 +9,8 @@
 //   const r = await pl.query({ build, inputs, tiers })
 //   r.variants    one entry per input: { input, rsid, chrom, pos, found, warning? } (LDlink parity)
 //   r.plan        how the rsIDs were located (core/rsids.js: grow or direct, seeds, scans), for verify/data/planner.js
+//   query({ ..., located: (v, i) => … }) tells of each variant once its position is known, before rows are selected: the time to
+//   ask early for what follows (early(build, chrom, lo, hi, what): src/core/early.js)
 //   query({ ..., select: "parity" }) also sets variants[i].selected = { status, row }: the genotype row each variant
 //   uses, LDlink's last overlapping row (src/parity/select.js; the core picks by alleles itself, core/variants.js)
 import { createResolver, rsidDigits } from "./resolve.js";
@@ -18,6 +20,7 @@ import { firstToken } from "./input.js";
 import { candidateRows, posRange } from "../core/genotypes.js";
 import { pickParity } from "./select.js";
 import { groupBy } from "../core/util.js";
+import { createEarly } from "../core/early.js";
 import { createRsidLocator } from "../core/rsids.js";
 
 
@@ -34,6 +37,7 @@ export async function openPlanner(root, openFile, { manifest } = {}) {
   const resolver = createResolver({ file: open });
 
   const tierFiles = (build, chrom, tiers) => tiers.map(t => tierPath(build, chrom, t)).filter(p => manifest.files[p]);
+  const early = createEarly(open);
   const locator = createRsidLocator({ file: open, has: rel => !!manifest.files[rel] });
 
   /** rsIDs → LDlink's find_one answers, in order; big lists by seed and grow (core/rsids.js), whose labels answer alike */
@@ -58,6 +62,8 @@ export async function openPlanner(root, openFile, { manifest } = {}) {
     plan.select = { mode: "parity", windows: 0 };
     const SEL = ["pos", "rsid", "ref", "alt", "vcf_order", "multiallelic_source"];
     for (const [chrom, vs] of groupBy(variants.filter(v => v?.pos != null && v.chrom), v => v.chrom)) {
+      // few enough to want their whole rows next: asked for with the columns that choose them
+      if (vs.length <= 50) for (const v of vs) early(build, chrom, v.pos, v.pos, ["genotypes"]);
       const files = await Promise.all(tierFiles(build, chrom, tiers).map(async f => ({ tier: f.split(".").at(-2), ...(await need(f)) })));
       const { rows: cand, reach } = await candidateRows(files, vs.map(v => v.pos), { columns: SEL }), range = posRange(cand);
       plan.select.windows += vs.length;
@@ -67,14 +73,15 @@ export async function openPlanner(root, openFile, { manifest } = {}) {
       }
     }
   }
-  async function query({ build, inputs = [], tiers = ["common", "low", "rare"], forceRsid, select }) {
+  async function query({ build, inputs = [], tiers = ["common", "low", "rare"], forceRsid, select, located }) {
     const plan = { build, tiers };
     const coords = inputs.map(firstToken).filter(t => t && t.slice(0, 2) !== "rs").length;
     if (coords) plan.coords = { n: coords };
     const variants = await resolver.resolveInputs(inputs, build, { rsids: list => resolveRsids(list, build, tiers, plan, forceRsid) });
+    if (located) variants.forEach((v, i) => { if (v.pos != null && v.chrom) located(v, i); });
     if (select) await selectRows(build, variants, tiers, plan);
     return { variants, plan };
   }
   // file(rel) → { file, metadata } (cached; footer length from the manifest) and the resolver, shared with callers
-  return { query, manifest, file: open, resolver };
+  return { query, early, manifest, file: open, resolver };
 }

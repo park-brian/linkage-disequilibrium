@@ -64,12 +64,20 @@ export const routeLines = text => text.split(/\r\n|\n|\r/).map(s => s.replace(/^
   .filter(s => /^(rs|chr)/i.test(s)).map(s => s.toLowerCase());
 
 /** replace_coord_rsid for one input: s → the planner's variant (its coordinate warning added to o); blank or
- *  containing whitespace → { found: false } */
-export async function resolveOne(ctx, build, s, o) {
-  const v = /\s/.test(s) || !s ? { found: false } : (await ctx.planner.query({ build, inputs: [s], select: "parity" })).variants[0];
+ *  containing whitespace → { found: false }; located: planner.js query */
+export async function resolveOne(ctx, build, s, o, { located } = {}) {
+  const v = /\s/.test(s) || !s ? { found: false }
+    : (await ctx.planner.query({ build, inputs: [s], select: "parity", located })).variants[0];
   addWarning(o, v.warning);
   return v;
 }
+
+/** windows a list module asks for ahead of the one it is on: more would push out of memory pages not used yet */
+export const AHEAD = 1;
+/** LDpair and LDpop resolve their two inputs in turn, as LDlink does; both are asked for early (core/early.js) */
+export const bothEarly = (ctx, build, inputs) => {
+  ctx.planner.query({ build, inputs: inputs.map(s => s.toLowerCase().trim()), select: "parity" }).catch(() => {});
+};
 
 /** the label of an input token: an rsID as typed, a coordinate by the rsID it resolved to (replace_coords_rsid_list) */
 export const labelOf = (t, v) => (t.startsWith("rs") ? t : (v.rsid ?? t));
@@ -82,8 +90,8 @@ export const labelOf = (t, v) => (t.startsWith("rs") ? t : (v.rsid ?? t));
  * warned: [label] }
  */
 export async function screen(ctx, build, toks, o, opts = {}) {
-  const { select = "parity", chrY = true, onChrY = v => addWarning(o, chrYMessage(v)) } = opts;
-  const vs = (await ctx.planner.query({ build, inputs: toks, select })).variants;
+  const { select = "parity", located, chrY = true, onChrY = v => addWarning(o, chrYMessage(v)) } = opts;
+  const vs = (await ctx.planner.query({ build, inputs: toks, select, located })).variants;
   vs.forEach(v => addWarning(o, v.warning));
   const items = toks.map((t, i) => {
     const v = vs[i], label = labelOf(t, v);

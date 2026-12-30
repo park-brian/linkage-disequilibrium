@@ -23,7 +23,9 @@ export async function ldproxy(ctx, { var: input = "", pop, r2_d = "r2", window =
   // the REST layer's checks (LDlink.py _validate_common_parameters) come first
   const bad = failFirst(check.r2d(r2_d), check.window(window));
   if (bad) return bad;
-  const v = await resolveOne(ctx, build, snp0, o);
+  ctx.duplicatedRsids().catch(() => {}); // asked early, with everything the window will need (src/core/early.js)
+  const v = await resolveOne(ctx, build, snp0, o, { located: v => ctx.early(build, v.chrom, v.pos - window, v.pos + window,
+    ["genotypes", "dbsnp", "forge", "regulome", ...(plot ? ["genes", "recomb"] : [])]) });
   let snp = labelOf(snp0, v);
   if (!v.found || v.pos == null) return { error: `${snp} is not in dbSNP 155 (${TITLE[build]}).` };
   if (v.chrom === "Y" && build !== "grch37") return { error: chrYMessage(v) };

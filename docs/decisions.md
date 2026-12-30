@@ -142,6 +142,20 @@ scan pricing stay.
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
 
+## Reads asked for early, narrow ranges read late (2026-12-29)
+
+**Context:** over a network a run's time is mostly its round trips, the reads it waits for in turn. The ports follow
+LDlink step by step, and parity depends on that order.
+
+**Decision:** the order stays; the reads start earlier. Pages are kept once decoded, so `early` can start the reads a run
+will need as soon as a position is known, without waiting; the port asks as before and finds them there. A wrong guess
+costs bytes, a failed one is forgotten, and results cannot change. A list asks one variant ahead (50 variants over the
+genome, computing alone / at 50 ms per read: none ahead 7.4 / 24.5 s, one 6.9 / 16.9, two 8.0 / 16.0, three 8.5 / 15.7).
+
+A key page spans thousands of rows, and as many haplotypes as 80 pages hold. A range reads every column with the key
+only where a column has at most 2 pages there or the range covers over 80% of the span; otherwise it finds its rows
+first, one more round trip for far fewer bytes. **Tried and dropped:** keeping parsed page indexes (3%).
+
 ## One read path, decoded pages kept up to 64 MB (2026-12-29)
 
 **Context:** point lookups and ranges had separate paths, and every read decoded its pages again: LDtrait read nearly

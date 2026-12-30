@@ -47,6 +47,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`); allele-aware selection (`pickAllele`) |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
+| `core/early.js` | `early(build, chrom, lo, hi, what)`: starts the reads a run will need, without waiting; they land in the kept pages |
 | `core/rsids.js` | locating a big rsID list cheaply, by seed and grow: look one rsID up, the genotype rsID labels ±1 Mb around it answer the rest of its cluster, repeat; direct once scans stop paying (the caller supplies the direct lookup) |
 | `core/errors.js` | `LDError`: the codes a caller branches on (a variant's statuses; `unknown_population`, `chromosomes_differ`) |
 | `core/variants.js` | inputs → located (dbSNP; big lists through `rsids.js`) → each variant's 1000G row (`pickAllele` in its overlap window) → `{ input, status, … }`; `resolve`, `set` (one chromosome), `two` |

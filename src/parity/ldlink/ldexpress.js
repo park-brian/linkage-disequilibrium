@@ -12,7 +12,7 @@
 //    returns nothing; a multi-allelic query is computed on its GT digits ("0|2": only 0/1 haplotypes count)
 import { pyRound, pyStr, cFormatG } from "../pyfmt.js";
 import { decodeHaps } from "../../core/haps.js";
-import { dedupeLists, vcfAlleles, vcfId, addWarning, check, failFirst, screen, WARNED, table2x2, chunkedWindow,
+import { AHEAD, dedupeLists, vcfAlleles, vcfId, addWarning, check, failFirst, screen, WARNED, table2x2, chunkedWindow,
   countsAgainst } from "./common.js";
 
 /**
@@ -42,16 +42,22 @@ export async function ldexpress(ctx, { snps: text, pop, tissues, r2_d = "r2", r2
   if (bad3) return bad3;
   const o = {};
   const toks = lists.filter(t => t.length).map(t => t[0]); // replace_coords_rsid_list drops empty entries
+  ctx.gtexTissueIds().catch(() => {}); // the GTEx tables and, per query, its window, asked early (src/core/early.js)
+  const ask = v => {
+    ctx.early(build, v.chrom, v.pos - window, v.pos + window, ["genotypes", "eqtl"]);
+    ctx.early(build, v.chrom, v.pos, v.pos, ["dbsnp"]); // few rows need dbSNP: its indexes, not its whole window
+  };
   // LDexpress stops at the first entry whose label is too short (an empty one included): the whole list fails
   if (toks.some(t => !t)) return { error: "Input list of RS numbers is empty" };
-  const { items, kept: queries, warned } = await screen(ctx, build, toks, o);
+  const { items, kept: queries, warned } = await screen(ctx, build, toks, o, { located: (v, i) => { if (i < AHEAD) ask(v); } });
   if (items.some(x => x.label.length <= 2)) return { error: "Input list of RS numbers is empty" };
   if (warned.length) addWarning(o, WARNED(warned));
   if (!queries.length) return { error: `Input SNP list does not contain any valid RS numbers or coordinates. ${o.warning}` };
 
   const tissueIds = String(tissues).split("+"), out = [], stat = r2_d === "d" ? "dprime" : "r2";
   let popsGone = false;
-  for (const { label, v } of queries) {
+  for (const [i, { label, v }] of queries.entries()) {
+    if (queries[i + AHEAD]) ask(queries[i + AHEAD].v);
     // get_query_variant_c(..., is_output=True) deletes pops_<ref>.txt when a query is not in 1000G: every later
     // query's subprocesses then fail to read it and return nothing
     if (!v.selected?.row) { popsGone = true; continue; }

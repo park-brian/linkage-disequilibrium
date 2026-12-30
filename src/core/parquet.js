@@ -16,6 +16,18 @@ function anyInRange(sorted, lo, hi) {
 const inFlight = limiter(400);
 const view = (file, start, length) => inFlight(async () => new DataView(await file.slice(Number(start), Number(start) + length)));
 
+// ---- page indexes ----
+
+/** a column chunk's page boundaries as file rows, the group's end last (no offset index: the group is one page) */
+async function cutsOf(file, chunk, first, end) {
+  if (!chunk.offset_index_length) return [first, end];
+  const oi = readOffsetIndex({ view: await view(file, chunk.offset_index_offset, chunk.offset_index_length), offset: 0 });
+  return [...oi.page_locations.map(l => first + Number(l.first_row_index)), end];
+}
+/** the key column chunk's index, each page's { min_values, max_values }; null without one */
+const keyIndexOf = async (file, chunk, schema) => (chunk.column_index_length && chunk.offset_index_length
+  ? readColumnIndex({ view: await view(file, chunk.column_index_offset, chunk.column_index_length), offset: 0 }, schema) : null);
+
 // ---- decoded pages ----
 
 const PAGE_BYTES = 64e6; // below this LDtrait's overlapping windows decode again; above it little is gained (decisions.md)
@@ -44,46 +56,39 @@ function page({ file, metadata, compressors }, column, start, end) {
  * The rows whose key matches, on a file sorted by `column`:
  *   1. the row groups whose key statistics may hold a match (`may(min, max)`);
  *   2. their page indexes, every column's at once → the key pages that may;
- *   3. pages: a range (`whole`) reads every column over those key pages together; a point lookup reads the key pages
- *      first, then each other column's own pages that hold a matching row (a wide column's pages span fewer rows).
+ *   3. pages: the key's first, then each other column's own pages that hold a matching row: a key page spans thousands of
+ *      rows, as many as hundreds of pages of haplotypes. A range (`share(min, max)`: how much of a span it asks for)
+ *      saves that second step where it costs little: a column with few pages there, or a range that wants much of them.
  * → [{ …columns in the requested order }] in file order
  */
-async function matchRows({ column, columns: asked, may, match, whole = false, ...src }) {
+async function matchRows({ column, columns: asked, may, match, share, warm = false, ...src }) {
   const { file, metadata } = src, columns = asked.includes(column) ? asked : [column, ...asked];
   const names = metadata.row_groups[0]?.columns.map(c => c.meta_data.path_in_schema.join(".")) ?? [];
   const schema = metadata.schema.find(s => s.name === column), groups = [];
   let first = 0;
   for (const rg of metadata.row_groups) {
     const chunk = name => rg.columns[names.indexOf(name)], st = chunk(column).meta_data.statistics, end = first + Number(rg.num_rows);
-    if (may(st.min_value ?? st.min, st.max_value ?? st.max)) groups.push({ chunk, first, end });
+    const min = st.min_value ?? st.min, max = st.max_value ?? st.max;
+    if (may(min, max)) groups.push({ chunk, first, end, min, max });
     first = end;
   }
-  const parts = await Promise.all(groups.map(async ({ chunk, first, end }) => {
-    /** a column's page boundaries as file rows, the group's end last (no offset index: the group is one page) */
-    const bounds = async name => {
-      const c = chunk(name); if (!c.offset_index_length) return [first, end];
-      const oi = readOffsetIndex({ view: await view(file, c.offset_index_offset, c.offset_index_length), offset: 0 });
-      return [...oi.page_locations.map(l => first + Number(l.first_row_index)), end];
-    };
-    const key = chunk(column), hasIndex = key.column_index_length && key.offset_index_length;
-    const [ci, ...cuts] = await Promise.all([hasIndex && view(file, key.column_index_offset, key.column_index_length)
-      .then(v => readColumnIndex({ view: v, offset: 0 }, schema)), ...columns.map(bounds)]);
+  const parts = await Promise.all(groups.map(async ({ chunk, first, end, min, max }) => {
+    const [ci, ...cuts] = await Promise.all([keyIndexOf(file, chunk(column), schema),
+      ...columns.map(c => cutsOf(file, chunk(c), first, end))]);
     /** the pages of column k that pass(start, stop, page number) → [first row, values] */
     const read = (k, pass) => Promise.all(cuts[k].slice(0, -1).map((start, p) => [start, cuts[k][p + 1], p]).filter(x => pass(...x))
       .map(async ([start, stop]) => [start, await page(src, columns[k], start, stop)]));
     const keyAt = columns.indexOf(column), mayHold = (start, stop, p) => !ci || may(ci.min_values[p], ci.max_values[p]);
-    let pagesOf, keyPages;
-    if (whole) { // sorted, so the key pages that may hold a match adjoin
-      const ps = cuts[keyAt].slice(0, -1).map((_, p) => p).filter(p => mayHold(0, 0, p)); if (!ps.length) return [];
-      const lo = cuts[keyAt][ps[0]], hi = cuts[keyAt][ps.at(-1) + 1];
-      pagesOf = await Promise.all(columns.map((_, k) => read(k, (start, stop) => start < hi && stop > lo)));
-      keyPages = pagesOf[keyAt];
-    } else keyPages = await read(keyAt, mayHold);
-    const rows = [];
-    for (const [start, values] of keyPages) values.forEach((v, i) => { if (match(v)) rows.push(start + i); });
+    const ps = cuts[keyAt].slice(0, -1).map((_, p) => p).filter(p => mayHold(0, 0, p)); if (!ps.length) return [];
+    // a range: the rows its key pages span, and whether it asks for much of them
+    const lo = cuts[keyAt][ps[0]], hi = cuts[keyAt][ps.at(-1) + 1], among = (start, stop) => start < hi && stop > lo;
+    const much = share && share(ci?.min_values[ps[0]] ?? min, ci?.max_values[ps.at(-1)] ?? max) > 0.8;
+    const withKey = k => k === keyAt || share && (much || cuts[k].slice(1).filter((stop, p) => among(cuts[k][p], stop)).length <= 2);
+    const early = await Promise.all(columns.map((_, k) => (withKey(k) ? read(k, k === keyAt ? mayHold : among) : null))), rows = [];
+    for (const [start, values] of early[keyAt]) values.forEach((v, i) => { if (match(v)) rows.push(start + i); });
     if (!rows.length) return [];
-    pagesOf ??= await Promise.all(columns.map((_, k) => (k === keyAt ? keyPages
-      : read(k, (start, stop) => anyInRange(rows, start, stop - 1)))));
+    const pagesOf = await Promise.all(early.map((got, k) => got ?? read(k, (start, stop) => anyInRange(rows, start, stop - 1))));
+    if (warm) return [];
     const cur = columns.map(() => 0); // rows ascend, so each column walks its pages once
     return rows.map(row => {
       const out = {};
@@ -104,9 +109,17 @@ export async function sortedLookup({ keys, ...o }) {
   return matchRows({ ...o, may: (lo, hi) => anyInRange(sorted, lo, hi), match: v => want.has(v) });
 }
 
+/** (min, max) → the part of that span [lo, hi] covers */
+const shareOf = (lo, hi) => (mn, mx) => (mx > mn
+  ? (Math.min(Number(hi), Number(mx)) - Math.max(Number(lo), Number(mn))) / (Number(mx) - Number(mn)) : 1);
+
 /** The rows with lo <= key <= hi, in file order. (hyparquet's `filter` prunes row groups but not pages.) */
-export const rangeScan = ({ lo, hi, ...o }) => matchRows({ ...o, whole: true, may: (mn, mx) => !(mx < lo || mn > hi),
+export const rangeScan = ({ lo, hi, ...o }) => matchRows({ ...o, share: shareOf(lo, hi), may: (mn, mx) => !(mx < lo || mn > hi),
   match: v => v >= lo && v <= hi });
+
+/** rangeScan for its pages alone: read and kept, no rows made of them (early.js) */
+export const warmRange = ({ lo, hi, ...o }) => matchRows({ ...o, share: shareOf(lo, hi), may: (mn, mx) => !(mx < lo || mn > hi),
+  warm: true, match: v => v >= lo && v <= hi });
 
 // ---- the AsyncBuffers under it ----
 

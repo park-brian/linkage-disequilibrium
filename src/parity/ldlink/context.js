@@ -1,6 +1,7 @@
 // The data an LDlink module port needs, composed from the core over one file cache. Browser-ready apart from `open`,
 // which the caller supplies (node: local files; browser: Range requests). What `ctx` holds:
-//   the release      root, planner (inputs → variants, LDlink's rules: src/parity/planner.js), kernel
+//   the release      root, planner (inputs → variants, LDlink's rules: src/parity/planner.js), kernel, early (start reads a
+//                    run will need, without waiting: src/core/early.js)
 //   genotypes        row, windowRows, samples (src/core/genotypes.js)
 //   populations      popIds (a panel union; an unknown population is empty), withPrepared (kernel options + prepare …
 //                    reset: src/core/population.js)
@@ -26,7 +27,10 @@ import { kernelOptions as optionsOf, prepared } from "../../core/population.js";
 export async function createContext({ root, open, readPanel, kernel, manifest }) {
   const planner = await openPlanner(root, open, { manifest }), panels = new Map();
   const genotypes = createGenotypes(planner.file), annotations = createAnnotations(planner.file);
-  readPanel ??= async pop => (await annotations.panels()).get(pop) ?? []; // an unknown population has no samples
+  if (!readPanel) { // the release's panels, which nearly every module needs: asked early; an unknown one has no samples
+    annotations.panels().catch(() => {});
+    readPanel = async pop => (await annotations.panels()).get(pop) ?? [];
+  }
   /** population sample IDs: the union of the panels in "CEU+YRI" (LDlink: list(set(ids))) */
   async function popIds(pop) {
     return memo(panels, pop, async () => new Set((await Promise.all(pop.split("+").map(readPanel))).flat()));
@@ -50,7 +54,7 @@ export async function createContext({ root, open, readPanel, kernel, manifest })
   }
   const ldsc = new Map(), { resolver } = planner; // LD score panels and the HapMap3 list, read once each
   return {
-    root, planner, kernel,
+    root, planner, kernel, early: planner.early,
     ...genotypes,
     popIds, withPrepared,
     dbsnpAt: resolver.findAt, dbsnpAllAt: resolver.findAllAt, dbsnpById: resolver.findById, duplicatedRsids: resolver.duplicated,

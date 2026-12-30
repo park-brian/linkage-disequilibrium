@@ -5,7 +5,7 @@
 import { pyRoundRepr as r } from "../pyfmt.js";
 import { decodeHaps } from "../../core/haps.js";
 import { TITLE } from "../../core/genome.js";
-import { chrYMessage, ldStats, cells, queryVariant, check, failFirst, resolveOne, labelOf } from "./common.js";
+import { chrYMessage, ldStats, cells, queryVariant, check, failFirst, resolveOne, bothEarly, labelOf } from "./common.js";
 
 const GROUPS = { AFR: ["YRI", "LWK", "GWD", "MSL", "ESN", "ASW", "ACB"], AMR: ["MXL", "PUR", "CLM", "PEL"], EAS: ["CHB", "JPT", "CHS",
   "CDX", "KHV"], EUR: ["CEU", "TSI", "FIN", "GBR", "IBS"], SAS: ["GIH", "PJL", "BEB", "STU", "ITU"] };
@@ -48,6 +48,7 @@ export async function ldpop(ctx, { var1 = "", var2 = "", pop, build = "grch37" }
   if (bad) return bad;
   const in1 = var1.toLowerCase().trim(), in2 = var2.toLowerCase().trim(), o = {};
   const snps = [];
+  bothEarly(ctx, build, [in1, in2]);
   for (const s of [in1, in2]) { // both replace_coord_rsid first, then both get_coords
     const v = await resolveOne(ctx, build, s, o);
     snps.push({ label: labelOf(s, v), v });

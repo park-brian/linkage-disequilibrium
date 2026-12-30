@@ -86,6 +86,8 @@ export async function ldassoc(ctx, a, { plot = false, stat = "r2" } = {}) {
     } else chromosome = cs;
   }
   if (c2 - c1 > 3000000) return fail(`Queried region is ${c2 - c1} base pairs. Max size is 3000000 base pairs.`);
+  if (chromosome) ctx.early(build, chromosome, c1, c2, ["genotypes", "dbsnp", "forge", "regulome", ...(plot ? ["genes", "recomb"] : [])]);
+  ctx.duplicatedRsids().catch(() => {});
   // the association file, line by line (line 1 is the header)
   const assoc = [], pval = new Map(); // assoc: [pos, p] in file order; pval: pos → last p string
   lines.forEach((line, n) => {

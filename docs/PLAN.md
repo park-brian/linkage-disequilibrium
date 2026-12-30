@@ -147,6 +147,15 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
    Measured on LDproxy at 50 ms per read, with slice 6: 3.9 → 1.6 s, 11 fewer requests, the same output. LDexpress with
    slice 6 alone: 3.3 → 2.7 s. Gates: G3s, round trips per port recorded in STATUS and checked by a test (a budget, so
    depth cannot creep back).
+   **Done** (2026-12-29): `src/core/early.js` and the planner's `located` callback (a variant's position, the moment it is
+   known). At 50 ms per read, before this slice → after: LDproxy 2.5 → 1.6 s, LDexpress 2.8 → 1.4 s, LDtrait 1.2 → 0.9 s,
+   LDpair 1.0 → 0.6 s, LDmatrix 0.7 → 0.6 s. Round trips, from the replanning to now: LDproxy 29 → 12 (counted exactly;
+   the 49 above was an estimate before slice 6), LDexpress 34 → 15, LDassoc 17 → 8, LDtrait 14 → 10, LDpair 13 → 8.
+   `test/depth.test.js` holds them. A list looks one variant ahead: asking for all of 50 pushed pages out of memory before
+   their use (11 → 16 s of computing); one ahead costs none and takes 24.5 → 16.9 s over the network.
+   Found on the way: a read of one row fetched the haplotypes of every row its key page spans, up to a whole row group.
+   A narrow range now finds its rows first: LDpair 1.8 → 0.7 MB, LDmatrix 2.3 → 1.2 MB.
+   Left: LDproxy's 386 requests, mostly rsIDs whose dbSNP record is not at the VCF position, looked up one by one.
 8. **No import map.** One file, `src/deps.js`, names the two packages by path (hyparquet; fzstd, since all 315,483 column
    chunks of the release are ZSTD); nothing else in `src/` or `app/` imports a package. Gone: the import map in
    `index.html`, its rewriting in `tools/build_site.js`, the brotli, gzip, lz4 and snappy decoders the page downloads and

@@ -2,7 +2,8 @@
 // Returns { error } for a request-level or single-pair error (as LDlink's API does), else [pairResult].
 import { pyRoundRepr as r } from "../pyfmt.js";
 import { TITLE } from "../../core/genome.js";
-import { chrYMessage, vcfAlleles, ldStats, queryVariant, check, failFirst, resolveOne, labelOf, withWarning } from "./common.js";
+import { chrYMessage, vcfAlleles, ldStats, queryVariant, check, failFirst, resolveOne, bothEarly, labelOf,
+  withWarning } from "./common.js";
 
 const VALID = /^(rs\d+|chr\d+:\d+|chr[X|Y]:\d+)/i; // LDpair.py: re.match (a prefix match)
 
@@ -42,6 +43,7 @@ export async function ldpair(ctx, { var1 = "", var2 = "", pop, build = "grch37" 
   const o = {}, W = () => o.warning ?? "", fail = error => ({ error }); // the API returns only the error of a failed pair
   if (var1.length < 3 || var2.length < 3) return fail(`Missing or additional SNPs in pair. ${W()}`);
   const snps = [];
+  bothEarly(ctx, build, [var1, var2]);
   for (const raw of [var1, var2]) { // each SNP is validated and resolved before the next is looked at
     const s = raw.toLowerCase().trim();
     if (!VALID.test(s)) return fail(`${s} is not a valid SNP. ${W()}`);

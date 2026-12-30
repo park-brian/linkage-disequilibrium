@@ -9,7 +9,7 @@
 //    spaces removed ("Beta or OR"), P-VALUE verbatim
 import { pyRound, pyStr, PYFLOAT, pyFloat } from "../pyfmt.js";
 import { TITLE } from "../../core/genome.js";
-import { dedupeLists, vcfAlleles, addWarning, check, failFirst, routeLines, screen, WARNED, table2x2 } from "./common.js";
+import { AHEAD, dedupeLists, vcfAlleles, addWarning, check, failFirst, routeLines, screen, WARNED, table2x2 } from "./common.js";
 import { overlapping } from "../../core/genotypes.js";
 
 /** castFloat: str(float(v)) when Python's float() accepts v, else v */
@@ -28,13 +28,15 @@ export async function ldtrait(ctx, { snps: text, pop, r2_d = "r2", r2_d_threshol
   if (bad3) return bad3;
   const o = {};
   const toks = lists.map(t => t[0]);
-  const { kept: queries, warned } = await screen(ctx, build, toks, o);
+  const ask = v => ctx.early(build, v.chrom, v.pos - window, v.pos + window, ["genotypes", "gwas"]); // src/core/early.js
+  const { kept: queries, warned } = await screen(ctx, build, toks, o, { located: (v, i) => { if (i < AHEAD) ask(v); } });
   if (warned.length) addWarning(o, WARNED(warned));
   if (!queries.length) return { error: `Input SNP list does not contain any valid RS numbers or coordinates. ${o.warning ?? ""}` };
 
   const out = [];
   const usable = (row, pos) => row && !row.multiallelic_source && row.pos === pos;
-  for (const { label, v } of queries) {
+  for (const [i, { label, v }] of queries.entries()) {
+    if (queries[i + AHEAD]) ask(queries[i + AHEAD].v);
     const lo = Math.max(0, v.pos - window), hi = v.pos + window, recs = await ctx.gwas(build, v.chrom, lo, hi);
     // one read of the window; rowAt(p) = the last 1000G row overlapping p (tabix p-p), as each LDtrait_ld_sub lookup
     const win = await ctx.windowRows(build, v.chrom, Math.min(lo, v.pos), Math.max(hi, v.pos));
