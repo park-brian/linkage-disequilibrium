@@ -3,7 +3,6 @@
 // for: the code that needs them asks as before and finds them in memory, or on their way. A guess is only a guess: a
 // wrong one costs bytes, a failed one is forgotten and the real read tries again and reports. Results cannot change.
 //   early(build, chrom, lo, hi, ["genotypes", "dbsnp", …TRACKS names]) → nothing
-import { compressors } from "hyparquet-compressors";
 import { warmRange } from "./parquet.js";
 import { BUILDS, key as gkey, tierPath } from "./genome.js";
 import { ROW_COLS, TIERS } from "./genotypes.js";
@@ -14,7 +13,7 @@ export function createEarly(file) {
   async function ask(rel, column, lo, hi, columns) {
     const f = await file(rel); if (!f) return;
     const has = new Set(f.metadata.schema.map(s => s.name));
-    await warmRange({ ...f, column, lo, hi, columns: columns.filter(c => has.has(c)), compressors });
+    await warmRange({ ...f, column, lo, hi, columns: columns.filter(c => has.has(c)) });
   }
   async function askAll(build, chrom, lo, hi, what) {
     const from = Math.max(0, lo), dir = BUILDS[build].positions;

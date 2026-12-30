@@ -1,6 +1,6 @@
 // Pyramid worker: one share of a region's pyramid (src/core/ld/pyramid.js pixels), for the pool in pool.js; the reply
 // carries the message's id.
-// Imports only the kernel and the pyramid module (both dependency-free), so it needs no import map.
+// Imports only the kernel and the pyramid module (both dependency-free).
 import { loadKernel, KERNEL_WASM } from "../../src/core/ld/kernel.js";
 import { pixels } from "../../src/core/ld/pyramid.js";
 

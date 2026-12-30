@@ -18,12 +18,13 @@
     "build:kernel": "bash src/core/ld/build.sh"
   },
   "dependencies": {
-    "hyparquet": "^1.33.1",
-    "hyparquet-compressors": "^1.1.3"
+    "fzstd": "^0.1.1",
+    "hyparquet": "^1.33.1"
   },
   "devDependencies": {
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
+    "hyparquet-compressors": "^1.1.3",
     "hyparquet-writer": "^0.18.0",
     "playwright": "^1.65.1"
   }

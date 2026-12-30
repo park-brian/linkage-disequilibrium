@@ -5,9 +5,7 @@
 //   <root>/dbsnp/rsid/part-<rsid >> 26>.parquet       rsid · ref_rsid · chrom · key37 · key38
 //   <root>/dbsnp/<grch37|grch38>/chr<N>.parquet        key · rsid · is_ref · type · function
 //   <root>/dbsnp/duplicated_rsids.parquet              rsIDs with more than one doc
-import { parquetRead } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
-import { sortedLookup } from "./parquet.js";
+import { readAll, sortedLookup } from "./parquet.js";
 import { createSource } from "./source.js";
 import { groupBy, once } from "./util.js";
 
@@ -22,7 +20,7 @@ export function createDbsnp(root, openFile, { exists } = {}) {
   const { file: open } = typeof root === "object" ? root : createSource(root, openFile, { exists });
   const read = async (path, column, keys, columns) => {
     const f = keys.length ? await open(path) : null;
-    return f ? sortedLookup({ ...f, column, keys, columns, compressors }) : [];
+    return f ? sortedLookup({ ...f, column, keys, columns }) : [];
   };
   /** rsIDs (BigInt) → Map(String(rsid) → [docs in dump order]); columns from rsid, ref_rsid, chrom, key37, key38 */
   async function byRsid(ids, columns = ["rsid", "ref_rsid", "chrom", "key37", "key38"]) {
@@ -36,10 +34,8 @@ export function createDbsnp(root, openFile, { exists } = {}) {
   }
   /** rsIDs with more than one doc (read once): Set of digit strings */
   const duplicated = once(async () => {
-    const f = await open("dbsnp/duplicated_rsids.parquet"); if (!f) return new Set();
-    let rows = [];
-    await parquetRead({ file: f.file, metadata: f.metadata, columns: ["rsid"], compressors, onComplete: r => { rows = r; } });
-    return new Set(rows.map(r => String(r[0])));
+    const f = await open("dbsnp/duplicated_rsids.parquet");
+    return new Set(f && (await readAll(f, { columns: ["rsid"] })).map(([id]) => String(id)));
   });
   return { byRsid, atKeys, duplicated };
 }

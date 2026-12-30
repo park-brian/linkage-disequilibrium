@@ -1,7 +1,7 @@
 # src/: the browser-ready core
 
 **What it is:** runtime code for browser and Node, with no build step.
-- **Dependencies:** `hyparquet` and `hyparquet-compressors` only.
+- **Dependencies:** `hyparquet` and `fzstd` only, imported by path in `deps.js`.
 - **Data access:** a caller-supplied `open(path)` reads the release ([docs/DATA.md](../docs/DATA.md)).
 
 **More detail:**

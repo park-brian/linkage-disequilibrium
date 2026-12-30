@@ -5,18 +5,14 @@
 // sumstats, not the panel (afr has 17.4 M rows). The SNP count ldsc logs comes from ldscore/ldsc_counts.parquet
 // (pipeline/release/extras.js): ldsc reads with sep=r'\s+', so a row with an empty SNP field shifts left and its BP
 // becomes the SNP; those rows count but never merge (an rsID never equals a bare number), so they are skipped here.
-import { parquetRead } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
-import { required } from "../../core/source.js";
+import { readAll } from "../../core/parquet.js";
+import { kv, required } from "../../core/source.js";
 
-const kvOf = metadata => Object.fromEntries((metadata.key_value_metadata ?? []).map(x => [x.key, x.value]));
-const readAll = async (f, columns) => { let r = []; await parquetRead({ file: f.file, metadata: f.metadata, compressors, columns,
-  onComplete: x => { r = x; } }); return r; };
 
 /** ldscore/ldsc_counts.parquet → Map(pop → the SNP count ldsc logs for that panel) */
 export async function ldscCounts(file) {
   const f = await required(file)("ldscore/ldsc_counts.parquet");
-  return new Map((await readAll(f, ["pop", "rows"])).map(([p, n]) => [p, Number(n)]));
+  return new Map((await readAll(f, { columns: ["pop", "rows"] })).map(([p, n]) => [p, Number(n)]));
 }
 
 /**
@@ -32,18 +28,18 @@ export async function ldscPanel(file, pop, need) {
   let rowStart = 0;
   for (const rg of f.metadata.row_groups) { // one row group at a time: bounded memory, rows aligned across columns
     const rowEnd = rowStart + Number(rg.num_rows);
-    await parquetRead({ file: f.file, metadata: f.metadata, compressors, columns: ["SNP", "L2"], rowStart, rowEnd,
-      onComplete: rows => { for (const [snp, v] of rows) if (need.has(snp) && !l2.has(snp)) { l2.set(snp, v); order.push(snp); } } });
+    for (const [snp, v] of await readAll(f, { columns: ["SNP", "L2"], rowStart, rowEnd }))
+      if (need.has(snp) && !l2.has(snp)) { l2.set(snp, v); order.push(snp); }
     rowStart = rowEnd;
   }
-  const M = Object.values(JSON.parse(kvOf(f.metadata).M_5_50)).reduce((a, v) => a + v[0], 0); // np.sum over chromosomes
+  const M = Object.values(JSON.parse(kv(f.metadata).M_5_50)).reduce((a, v) => a + v[0], 0); // np.sum over chromosomes
   return { order, l2, M };
 }
 
 /** w_hm3.snplist (ldscore/w_hm3.snplist.parquet) → { SNP, A1, A2 } column arrays, file order */
 export async function mergeAlleles(file) {
   const out = { SNP: [], A1: [], A2: [] };
-  for (const [s, a, b] of await readAll(await required(file)("ldscore/w_hm3.snplist.parquet"), ["SNP", "A1", "A2"])) { out.SNP.push(s);
-    out.A1.push(a); out.A2.push(b); }
+  const rows = await readAll(await required(file)("ldscore/w_hm3.snplist.parquet"), { columns: ["SNP", "A1", "A2"] });
+  for (const [s, a, b] of rows) { out.SNP.push(s); out.A1.push(a); out.A2.push(b); }
   return out;
 }

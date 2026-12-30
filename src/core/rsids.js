@@ -7,7 +7,6 @@
 // that position (rsid_source 1 vcf, 3 pos + type, 4 allele match; 2 is a merged VCF ID whose current doc may sit
 // elsewhere). verify/data/planner.js checks grow == direct; bench/rsid_strategies.js measured it against the earlier
 // sample-and-price strategy (decisions.md).
-import { compressors } from "hyparquet-compressors";
 import { rangeScan, sortedLookup } from "./parquet.js";
 import { tierPath } from "./genome.js";
 
@@ -35,7 +34,7 @@ export function createRsidLocator({ file, has = () => true }) {
     await Promise.all(tierFiles(build, chrom, tiers).map(async rel => {
       const got = await file(rel); if (!got) return; // a tier with no file for this chromosome
       const { file: f, metadata } = got;
-      for (const r of await rangeScan({ file: f, metadata, column: "pos", lo, hi, columns: LABEL_COLS, compressors }))
+      for (const r of await rangeScan({ file: f, metadata, column: "pos", lo, hi, columns: LABEL_COLS }))
         if (r.rsid != null && (r.rsid_source === 1 || r.rsid_source === 3 || r.rsid_source === 4))
           out.set(String(r.rsid), { chrom, pos: r.pos + (r.rsid_pos_delta ?? 0) });
     }));
@@ -47,8 +46,8 @@ export function createRsidLocator({ file, has = () => true }) {
     if (force === "direct" || ids.length <= GROW.directMax)
       return { results: await direct(all), labels: labelled, plan: { strategy: "direct", n: ids.length } };
     const dupFile = await file("dbsnp/duplicated_rsids.parquet"); // absent: no duplicates
-    const dups = new Set(dupFile ? (await sortedLookup({ ...dupFile, column: "rsid", keys: ids.filter(x => x !== null), columns: ["rsid"],
-      compressors })).map(r => String(r.rsid)) : []);
+    const dupRows = dupFile && await sortedLookup({ ...dupFile, column: "rsid", keys: ids.filter(x => x !== null), columns: ["rsid"] });
+    const dups = new Set(dupRows?.map(r => String(r.rsid)));
     let pending = all.filter(i => ids[i] !== null && !dups.has(String(ids[i])));
     const results = new Map(), windows = [], plan = { strategy: "grow", n: ids.length, duplicated: dups.size, seeds: 0, scans: 0 };
     for (let dry = 0; pending.length && dry < GROW.patience;) {

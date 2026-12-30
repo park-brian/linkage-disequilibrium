@@ -5,9 +5,7 @@
 //   annotations/forge_rsid.parquet                rsid · score (FORGEdb by rsID)
 //   annotations/<table>.parquet                   the small reference tables (TABLES), read whole
 // Every row carries `pos` (from its key) beside the columns asked for.
-import { parquetRead } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
-import { rangeScan, sortedLookup } from "./parquet.js";
+import { rangeScan, readAll, sortedLookup } from "./parquet.js";
 import { BUILDS, key as gkey, keyPos } from "./genome.js";
 import { required } from "./source.js";
 import { groupBy, once } from "./util.js";
@@ -41,7 +39,7 @@ export function createAnnotations(file) {
     if (!positions.length) return out;
     const { file: f, metadata } = await need(path(track, build));
     const rows = await sortedLookup({ file: f, metadata, column: "key", keys: [...out.keys()].map(p => gkey(chrom, p)),
-      columns: ["key", ...columns], compressors });
+      columns: ["key", ...columns] });
     for (const r of withPos(rows)) out.get(r.pos).push(r);
     return out;
   }
@@ -49,7 +47,7 @@ export function createAnnotations(file) {
   async function range(track, build, chrom, lo, hi, columns = TRACKS[track].columns) {
     const { file: f, metadata } = await need(path(track, build));
     return withPos(await rangeScan({ file: f, metadata, column: "key", lo: gkey(chrom, Math.max(0, lo)), hi: gkey(chrom, hi),
-      columns: ["key", ...columns], compressors }));
+      columns: ["key", ...columns] }));
   }
   /** refGene transcripts overlapping [lo, hi] (txStart <= hi and txEnd >= lo), in file order (txStart, txEnd, dump) */
   async function genes(build, chrom, lo, hi, columns = TRACKS.genes.columns) {
@@ -61,15 +59,11 @@ export function createAnnotations(file) {
     const keys = [...new Set(ids.map(String))].map(BigInt);
     if (!keys.length) return new Map();
     const { file: f, metadata } = await need("annotations/forge_rsid.parquet");
-    return groupBy(await sortedLookup({ file: f, metadata, column: "rsid", keys, columns: ["rsid", "score"], compressors }),
+    return groupBy(await sortedLookup({ file: f, metadata, column: "rsid", keys, columns: ["rsid", "score"] }),
       r => String(r.rsid));
   }
-  const tables = Object.fromEntries(Object.entries(TABLES).map(([name, columns]) => [name, once(async () => {
-    const { file: f, metadata } = await need(`annotations/${name}.parquet`); let rows = [];
-    await parquetRead({ file: f, metadata, compressors, ...(columns ? { columns } : {}), rowFormat: "object",
-      onComplete: x => { rows = x; } });
-    return rows;
-  })]));
+  const tables = Object.fromEntries(Object.entries(TABLES).map(([name, columns]) => [name,
+    once(async () => readAll(await need(`annotations/${name}.parquet`), { ...(columns && { columns }), rowFormat: "object" }))]));
   /** a reference table's rows in file order (TABLES), read once */
   const table = name => tables[name]();
   return { at, range, genes, forgeByRsid, table };

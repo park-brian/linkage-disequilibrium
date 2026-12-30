@@ -18,10 +18,10 @@ Dated narratives in `docs/history/` are background only. Don't treat them as the
    only with the LDlink source open (`../nci-webtools-dceg-linkage/server`; cite `file:line` in comments), then run
    that module's comparison.
 2. **`src/` is browser code.**
-   - No Node imports; the only bare imports are `hyparquet` and `hyparquet-compressors`.
+   - No Node imports. Only `src/deps.js` imports packages (hyparquet, fzstd), by path; everything else imports from it.
    - Data access goes through a caller-supplied `open(path, byteLength?)`.
 3. **The kernel chain stays dependency-free.** `src/core/ld/kernel.js`, `kernel_js.js`, `pyramid.js` and
-   `src/core/haps.js` import nothing else, because `app/workers/` loads them without an import map.
+   `src/core/haps.js` import nothing else, so `app/workers/` loads them alone.
 4. **WASM and JS backends give identical results.**
    - Change `kernel.c` and `kernel_js.js` together.
    - Rebuild with `npm run build:kernel`; commit `kernel.wasm`.

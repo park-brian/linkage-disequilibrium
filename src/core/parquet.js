@@ -1,7 +1,7 @@
 // Reads on Parquet files sorted by a key column: point lookups (sortedLookup) and ranges (rangeScan), through one read
 // path (matchRows) that decodes each page once and keeps it (up to PAGE_BYTES in all); plus the AsyncBuffer wrappers the
 // app reads the release through (cached, coalesce).
-import { parquetRead, readColumnIndex, readOffsetIndex } from "hyparquet";
+import { compressors, parquetRead, readColumnIndex, readOffsetIndex } from "../deps.js";
 import { boundedMemo, limiter, memo } from "./util.js";
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -36,7 +36,7 @@ const bytesOf = values => values.reduce((n, v) => n + 32 + (v instanceof Uint8Ar
 const pages = boundedMemo(PAGE_BYTES, bytesOf), fileIds = new WeakMap(); // a file is known by its metadata object
 let files = 0;
 /** the values of one column's page, file rows [start, end) */
-function page({ file, metadata, compressors }, column, start, end) {
+function page({ file, metadata }, column, start, end) {
   if (!fileIds.has(metadata)) fileIds.set(metadata, files++);
   return pages(`${fileIds.get(metadata)}:${column}:${start}`, () => inFlight(async () => {
     const out = new Array(end - start);
@@ -120,6 +120,13 @@ export const rangeScan = ({ lo, hi, ...o }) => matchRows({ ...o, share: shareOf(
 /** rangeScan for its pages alone: read and kept, no rows made of them (early.js) */
 export const warmRange = ({ lo, hi, ...o }) => matchRows({ ...o, share: shareOf(lo, hi), may: (mn, mx) => !(mx < lo || mn > hi),
   warm: true, match: v => v >= lo && v <= hi });
+
+/** a file's rows read whole, not kept: for small tables (o: parquetRead's columns, rowFormat, rowStart, rowEnd) */
+export async function readAll({ file, metadata }, o) {
+  let rows = [];
+  await parquetRead({ file, metadata, compressors, ...o, onComplete: r => { rows = r; } });
+  return rows;
+}
 
 // ---- the AsyncBuffers under it ----
 

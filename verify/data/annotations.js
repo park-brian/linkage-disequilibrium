@@ -38,7 +38,7 @@ async function rangeOf(rel, lo, hi, columns) {
 }
 async function points(rel, column, keys, columns) {
   const { file, metadata } = await open(rel);
-  return sortedLookup({ file, metadata, column, keys, columns, compressors }); // file order
+  return sortedLookup({ file, metadata, column, keys, columns }); // file order
 }
 const report = {};
 const tally = (name, cases, bad) => { report[name] = { cases, mismatches: bad.length, examples: bad.slice(0, 3) };

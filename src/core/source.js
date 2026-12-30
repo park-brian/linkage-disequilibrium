@@ -1,6 +1,6 @@
 // File access for a release root: one cached { file, metadata } per path, and the only test for "absent".
 // With a manifest's sizes the opener skips its size probe (HTTP: a HEAD request) and the footer is one exact read.
-import { parquetMetadataAsync } from "hyparquet";
+import { parquetMetadataAsync } from "../deps.js";
 import { memo } from "./util.js";
 
 /** a missing file (local ENOENT, HTTP 404) — "not found"; anything else is a real error and must surface */

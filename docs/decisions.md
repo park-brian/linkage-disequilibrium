@@ -142,6 +142,17 @@ scan pricing stay.
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
 
+## Packages named by path in one file, no import map (2026-12-30)
+
+**Context:** bare package names in browser code need an import map, which workers ignore: the read path, and so every
+module, could only run on the page, and the site build had to rewrite the map. `hyparquet-compressors` also brought
+brotli, gzip, lz4 and snappy decoders, and every column chunk of the release is ZSTD.
+
+**Decision:** `src/deps.js` imports hyparquet and fzstd by path and is the only browser file that imports a package
+(`test/layers.test.js`). The built site keeps the two folders at the same paths. Startup on the built site: 92 requests,
+620 KB, with nothing downloaded that never runs (107 and 769 KB before, on the dev server). A new codec in the release
+would need a line there. `hyparquet-compressors` stays a development dependency, for the pipeline and the verifiers.
+
 ## Reads asked for early, narrow ranges read late (2026-12-29)
 
 **Context:** over a network a run's time is mostly its round trips, the reads it waits for in turn. The ports follow

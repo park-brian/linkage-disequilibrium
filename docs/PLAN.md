@@ -163,6 +163,10 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
    `hyparquet-compressors` becomes a development dependency (the pipeline and verifiers read other codecs).
    `app/set.html` keeps its map, harmlessly, until the visual session drops it. Gates: G1, both app drivers, the built
    site.
+   **Done** (2026-12-30), as written: startup 107 → 92 requests, 769 → 620 KB; the built site runs both pages from
+   `node_modules/` at the same paths, so nothing is rewritten. `compressors` is no longer passed through a dozen calls, and
+   `readAll` replaces four copies of reading a small file whole. `app/set/main.js` can import `src/deps.js` and drop its map
+   whenever the visual session likes.
 9. **The engine in a worker, the page only a page.** `app/engine.js` runs in one worker: it opens the release and
    answers `run(module, inputs)` and the few reads the views make. The page draws forms and results, and never blocks.
    - Measured: LDherit freezes the page for 1,761 ms today, 7 ms from a worker, for about the same total time.

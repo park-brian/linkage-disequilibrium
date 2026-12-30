@@ -4,7 +4,7 @@
 // splatted to `radius` pixels when variants are sparse so cells touch. The band's first-variant rows split into shares
 // of equal pair counts (each share needs only its rows plus those within maxDist after it), computed one after another
 // here or in parallel by a caller's `call` (app/workers/pool.js: Web Workers), and merged by pixel max.
-// Imports nothing (workers load it beside the kernel, without an import map).
+// Imports nothing (workers load it beside the kernel).
 
 /** rows sorted by pos → shares [{ r0, r1, end }]: first rows [r0, r1), rows [r0, end) needed; at least minPairs each */
 export function shares(pos, maxDist, size, minPairs = 2e6) {

@@ -43,7 +43,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `core/genome.js` | chromosome codes and names, genome keys, the `BUILDS` table, tier paths |
 | `core/util.js` | `memo` / `once` (promises that forget a failure), `boundedMemo` (the same, least recently used forgotten past a limit), `limiter` / `pool` (bounded concurrency), `groupBy` |
 | `core/source.js` | the one cached `{ file, metadata }` per path (sizes and footer lengths from the manifest: no size probe, one exact footer read); `isNotFound`, `kv`; `createSource({ manifest })` takes sizes and membership from it |
-| `core/parquet.js` | page-index reads through one path that decodes a page once and keeps it (64 MB): `sortedLookup` (point keys), `rangeScan` (key range); `cached`, `coalesce` (reads issued together share Range requests) |
+| `core/parquet.js` | page-index reads through one path that decodes a page once and keeps it (64 MB): `sortedLookup` (point keys), `rangeScan` (key range); `readAll` (a small file whole); `cached`, `coalesce` (reads issued together share Range requests) |
 | `core/dbsnp.js` | the dbSNP index reads: `byRsid`, `atKeys` (every doc, dump order), `duplicated` |
 | `core/genotypes.js` | tier-row reads (`row`, `windowRows`, `samples`, `candidateRows`); the overlap helpers (`overlaps`, `posRange`, `overlapping`); allele-aware selection (`pickAllele`) |
 | `core/annotations.js` | the annotation reads: `at` (a track's rows at positions), `range` (in a window), `genes` (transcripts overlapping a window), `forgeByRsid`, `table` (the reference tables); every row, file order (`test/annotations.test.js`) |
@@ -70,16 +70,17 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 | `parity/ldlink/<module>.js` | LDmatrix, LDpair, LDpop, LDhap, LDproxy, SNPclip, SNPchip, LDtrait, LDexpress, LDassoc, LDherit, LDcorrelation, LDscore: each returns LDlink's own output (text / JSON / error), byte for byte, including LDlink's bugs ([PARITY.md](PARITY.md)) |
 
 **Rules:**
-- **No Node imports in `src/`.** The only bare imports are `hyparquet` and `hyparquet-compressors`.
+- **No Node imports in `src/`**, and packages (hyparquet, fzstd) only through `src/deps.js`, which names them by path: the
+  same in Node, on a page and in a worker, with no import map.
 - **The kernel chain** (`core/ld/kernel.js`, `kernel_js.js`, `core/ld/pyramid.js`, `core/haps.js`) has no package
-  imports, so `app/workers/` can load it without an import map.
+  imports, so `app/workers/` can load it alone.
 - **Data access goes through a caller-supplied `open(path, byteLength?)`** (local files in Node, Range requests in the
   browser; `byteLength` comes from the manifest, so the browser skips its HEAD request). The browser also passes the
   fetched `manifest` to `createContext`.
 
 ## app/: the UI
 
-- **`index.html`:** an import map for `hyparquet*` (no bundler).
+- **`index.html`:** the page (no bundler, no import map; `set.html` keeps a map until its scripts import `src/deps.js`).
 - **`site.js`:** where the release is: `?data=<url>`, else the URL `tools/build_site.js` wrote, else `../release`.
 - **`main.js`:** the core in the page (kernel and release) and routing: `#<Module>` or `#<Module>?<inputs>[&run=1]`.
 - **`forms.js`:** the module table: each module's fields, the port it calls, how its result is shown. A form fills

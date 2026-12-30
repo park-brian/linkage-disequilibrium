@@ -10,8 +10,6 @@ import { rangeScan } from "./parquet.js";
 import { pool } from "./util.js";
 import { tierPath } from "./genome.js";
 import { kv, required } from "./source.js";
-import { parquetMetadataAsync } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
 
 export const overlaps = (r, p) => r.pos <= p && r.pos + r.ref.length - 1 >= p;
 /** rows → (lo, hi) → the rows with lo ≤ pos ≤ hi in the input order (a binary search over a pos-sorted index, not a
@@ -57,16 +55,15 @@ export function pickAllele(rows, p, rsid) {
 /**
  * Fetch candidate rows for positions on one chromosome from the tier files (page-level range reads), merging
  * windows closer than `gap` into one read.
- * @param files [{ tier, file, metadata }]  (metadata may be omitted; it is read)
+ * @param files [{ tier, file, metadata }]
  */
 export async function candidateRows(files, positions, { columns, gap = 10_000 } = {}) {
-  const fs = await Promise.all(files.map(async f => ({ ...f, metadata: f.metadata ?? await parquetMetadataAsync(f.file) })));
-  const reach = Math.max(1, ...fs.map(f => +((f.metadata.key_value_metadata ?? []).find(k => k.key === "max_ref_len")?.value ?? 1)));
+  const reach = Math.max(1, ...files.map(f => +(kv(f.metadata).max_ref_len ?? 1)));
   const ps = [...new Set(positions)].sort((a, b) => a - b), wins = [];
   for (const p of ps) { const lo = p - reach + 1, w = wins.at(-1); if (w && lo - w.hi <= gap) w.hi = p; else wins.push({ lo, hi: p }); }
   const out = [];
-  await pool(fs.flatMap(f => wins.map(w => ({ f, w }))), 8, async ({ f, w }) => {
-    const r = await rangeScan({ file: f.file, metadata: f.metadata, column: "pos", lo: w.lo, hi: w.hi, columns, compressors });
+  await pool(files.flatMap(f => wins.map(w => ({ f, w }))), 8, async ({ f, w }) => {
+    const r = await rangeScan({ file: f.file, metadata: f.metadata, column: "pos", lo: w.lo, hi: w.hi, columns });
     for (const row of r) out.push({ ...row, tier: f.tier });
   });
   return { rows: out, reach };
@@ -85,14 +82,14 @@ export function createGenotypes(fileOrNull) {
   /** the full row for a selected row reference { tier, pos, vcf_order } (planner select) */
   async function row(build, chrom, ref) {
     const { file: f, metadata } = await file(tierPath(build, chrom, ref.tier));
-    const got = await rangeScan({ file: f, metadata, column: "pos", lo: ref.pos, hi: ref.pos, columns: colsOf(metadata), compressors });
+    const got = await rangeScan({ file: f, metadata, column: "pos", lo: ref.pos, hi: ref.pos, columns: colsOf(metadata) });
     return got.find(x => x.vcf_order === ref.vcf_order);
   }
   /** every row overlapping [lo, hi] (tabix semantics: pos ≤ hi and pos + len(ref) − 1 ≥ lo), in the given MAF tiers (all by default), VCF order */
   async function windowRows(build, chrom, lo, hi, tiers = TIERS) {
     const parts = await Promise.all(tiers.map(async tier => {
       const { file: f, metadata } = await file(tierPath(build, chrom, tier)), reach = +kv(metadata).max_ref_len - 1;
-      const rows = await rangeScan({ file: f, metadata, column: "pos", lo: lo - reach, hi, columns: colsOf(metadata), compressors });
+      const rows = await rangeScan({ file: f, metadata, column: "pos", lo: lo - reach, hi, columns: colsOf(metadata) });
       return rows.filter(r => r.pos + r.ref.length - 1 >= lo);
     }));
     return parts.flat().sort((a, b) => a.vcf_order - b.vcf_order);

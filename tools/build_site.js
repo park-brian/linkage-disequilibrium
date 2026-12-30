@@ -2,8 +2,7 @@
 //   dist/index.html      → redirects to app/
 //   dist/app/            the app
 //   dist/src/            the browser core (src/ is browser code by rule; workers resolve src/core/ld/* relative to app/)
-//   dist/vendor/<pkg>/   hyparquet, hyparquet-compressors, fzstd, hysnappy (their browser files + LICENSE); the import
-//                        maps in app/*.html are rewritten from ../node_modules/ to ../vendor/
+//   dist/node_modules/   the two packages src/deps.js names, at the paths it names (their browser files + LICENSE)
 //   dist/.nojekyll       Pages serves files as they are
 // The release is not copied (34.8 GB; Pages allows 1 GB): --data names where it is served (Range + CORS), written into
 // app/site.js. Without --data the site expects ../release beside app/, like the dev server.
@@ -16,21 +15,14 @@ const args = process.argv.slice(2), opt = name => { const i = args.indexOf(name)
 const data = opt("--data"), out = repo(opt("--out") ?? "dist");
 if (data && !/^https?:\/\//.test(data) && !data.startsWith("/") && !data.startsWith("../")) throw new Error(`--data must be a URL or a path: ${data}`);
 if (!out.startsWith(REPO) || out === REPO) throw new Error(`refusing to write outside the repo or over it: ${out}`);
-const VENDOR = { hyparquet: "src", "hyparquet-compressors": "src", fzstd: "esm", hysnappy: "js" };
+const PACKAGES = { hyparquet: "src", fzstd: "esm" };
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(repo("src"), join(out, "src"), { recursive: true });
 cpSync(repo("app"), join(out, "app"), { recursive: true });
-for (const [pkg, dir] of Object.entries(VENDOR)) {
-  cpSync(repo(`node_modules/${pkg}/${dir}`), join(out, "vendor", pkg, dir), { recursive: true });
-  cpSync(repo(`node_modules/${pkg}/LICENSE`), join(out, "vendor", pkg, "LICENSE"));
-}
-for (const f of readdirSync(join(out, "app")).filter(f => f.endsWith(".html"))) {
-  const p = join(out, "app", f), html = readFileSync(p, "utf8"), next = html.replaceAll("../node_modules/", "../vendor/");
-  if (next === html) throw new Error(`${f}: no import map to rewrite`);
-  writeFileSync(p, next);
-}
+for (const [pkg, dir] of Object.entries(PACKAGES)) for (const f of [dir, "LICENSE"])
+  cpSync(repo(`node_modules/${pkg}/${f}`), join(out, "node_modules", pkg, f), { recursive: true });
 const site = join(out, "app", "site.js"), src = readFileSync(site, "utf8"), set = src.replace("export const DATA = null;",
   `export const DATA = ${JSON.stringify(data ?? null)};`);
 if (set === src && data) throw new Error("app/site.js: DATA line not found");

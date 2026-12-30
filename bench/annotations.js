@@ -1,7 +1,6 @@
 // Window cost of each annotation track (cold, local file byte counting). usage: node bench/annotations.js <releaseRoot>
 import { writeFileSync, mkdirSync } from "node:fs";
 import { parquetMetadataAsync } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
 import { rangeScan } from "../src/core/parquet.js";
 import { useDataCwd } from "../tools/config.js";
 import { countingOpen } from "../tools/counting.js";
@@ -21,7 +20,7 @@ for (const [span, lo] of [[1e6, 25e6], [1e7, 25e6]]) {
   ]) {
     const { open, stats } = countingOpen(), file = await open(`${root}/annotations/grch37/${track}.parquet`), t0 = performance.now();
     const metadata = await parquetMetadataAsync(file, { initialFetchSize: 64 << 10 });
-    let rows = await rangeScan({ file, metadata, column: "key", lo: K(22, Math.max(0, from)), hi: K(22, hi), columns, compressors });
+    let rows = await rangeScan({ file, metadata, column: "key", lo: K(22, Math.max(0, from)), hi: K(22, hi), columns });
     if (track === "genes") rows = rows.filter(r => r.txEnd >= lo);
     const o = { track, window: `${span / 1e6} Mb`, rows: rows.length, requests: stats.requests, KB: Math.round(stats.bytes / 1024),
       ms: Math.round(performance.now() - t0) };
