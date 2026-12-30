@@ -1,7 +1,8 @@
 // G4, the app in a browser: every view run with its default inputs in headless Chromium (Playwright) against the dev
-// server, the pointer moved over each figure, then the switch-mid-run and back-button paths. Fails on an uncaught page
-// error, a console error, a view that reports "error", or a figure that is missing. Prints line coverage of app/
-// and src/ as the page ran them (tools/coverage.js; module workers such as app/workers/pyramid.js are not measured).
+// server, the pointer moved over each figure, then the switch-mid-run and back-button paths, an upload, and a release that
+// is not there. Fails on an uncaught page error, a console error, a view that reports "error", or a figure that is
+// missing. Prints line coverage of app/ as the page ran it (tools/coverage.js; workers, so the engine, are not measured:
+// npm run coverage:snapshot covers src/).
 // Each figure's pixels are hashed (before the pointer moves); --save writes them to $LD_DATA/verify/app_figures.json,
 // and later runs fail on a changed figure (a refactor of app/views must not change a pixel).
 // --data <url> reads the release from that URL (the app's ?data=; e.g. CloudFront in CI) instead of the dev server's.
@@ -12,6 +13,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 import { REPO, DATA } from "../../tools/config.js";
 import { TABS as VIEWS, parseArgs, serve, browserPage } from "./browser.js";
 
@@ -22,7 +24,8 @@ const server = await serve(port, data), base = `http://127.0.0.1:${port}`, resul
 const { browser, page, problems } = await browserPage({ headed: args.has("--headed") });
 try {
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
-  await page.goto(`${base}/app/${data ? `?data=${encodeURIComponent(data)}` : ""}`);
+  const q = data ? `?data=${encodeURIComponent(data)}` : "";
+  await page.goto(`${base}/app/${q}`);
   await page.waitForFunction(() => /^ready/.test(document.querySelector("#status").textContent), null, { timeout: 120_000 });
 
   const run = async (name, extra) => {
@@ -76,9 +79,28 @@ try {
   const dir = mkdtempSync(join(tmpdir(), "ldcov-app-"));
   const result = entries.map(e => ({ url: pathToFileURL(join(REPO, new URL(e.url).pathname)).href, functions: e.functions }));
   writeFileSync(join(dir, "app.json"), JSON.stringify({ result }));
-  for (const include of ["app/", "src/"])
-    spawnSync(process.execPath, [join(REPO, "tools/coverage.js"), dir, "--include", include], { stdio: "inherit" });
+  spawnSync(process.execPath, [join(REPO, "tools/coverage.js"), dir, "--include", "app/"], { stdio: "inherit" });
   rmSync(dir, { recursive: true, force: true });
+
+  // an upload reaches the engine as a file: LDlink's example, gzipped under another name, gives the example's estimate
+  const h2 = async file => {
+    await page.goto(`${base}/app/${q}#LDherit`); await page.reload();
+    if (file) await page.setInputFiles("#form input[type=file]", file);
+    await page.click("#form button[type=submit]");
+    await page.waitForFunction(() => /^(LDherit: |error)/.test(document.querySelector("#status").textContent), null, { timeout: 60_000 });
+    return /h2: .*/.exec(await page.textContent("#output"))?.[0];
+  };
+  const example = await page.evaluate(async root => (await fetch(`${root}/examples/BBJ_HDLC22.txt`)).text(), data ?? `${base}/release`);
+  const [asked, sent] = [await h2(), await h2({ name: "mine.txt.gz", mimeType: "application/gzip", buffer: gzipSync(example) })];
+  if (!asked || asked !== sent) problems.push(`an uploaded LDherit example gave ${sent}, the example itself ${asked}`);
+
+  // a release that is not there: the page says so, and its forms stay usable
+  const seen = problems.length;
+  await page.goto(`${base}/app/?data=${encodeURIComponent(`${base}/nowhere`)}`);
+  await page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("failed"), null, { timeout: 30_000 })
+    .catch(() => {});
+  const said = await page.textContent("#output"); problems.length = seen; // the console errors of this one are expected
+  if (!said.includes("No release at") || !await page.$("#form button[type=submit]:enabled")) problems.push(`a missing release: "${said}"`);
 } finally {
   await browser.close();
   server.kill();

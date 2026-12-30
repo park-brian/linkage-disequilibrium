@@ -3,7 +3,8 @@
 // same profile reloaded: the browser's HTTP cache warm, the page's own caches empty) and again (the same view run a
 // second time on the same page: everything warm). Per run: wall time to the answer (from the page's open, or for
 // "again" from the run's start), the release requests and bytes (bodies as sent; a browser-cache hit is counted apart,
-// as cached), and main-thread task time (CDP Performance.TaskDuration, from the load; workers excluded).
+// as cached), and main-thread task time (CDP Performance.TaskDuration, from the load; workers excluded) and
+// the longest freeze, a time the page could not answer (freezeMs).
 // The edge cannot be made cold from here: the first cold pass of a view may hit a cold edge, later ones not.
 // usage: node bench/live.js [--site <url>] [--data <url>] [--repeat 2] [--json out.json] [view...]
 //   defaults: the live site and the release it reads; views are names below (LDproxy, "set:proxies", …)
@@ -30,6 +31,10 @@ try {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }), page = await ctx.newPage();
       const cdp = await ctx.newCDPSession(page);
       await cdp.send("Performance.enable");
+      await page.addInitScript(() => { // the longest time the page could not answer: the gap between two timers
+        let last = performance.now(); window.__freeze = 0;
+        setInterval(() => { const now = performance.now(); window.__freeze = Math.max(window.__freeze, now - last - 10); last = now; }, 10);
+      });
       let net = [];
       ctx.on("requestfinished", async r => { if (DATA ? r.url().startsWith(DATA) : r.url().includes("cloudfront.net"))
         net.push((await r.sizes()).responseBodySize); });
@@ -39,7 +44,8 @@ try {
         await new Promise(r => setTimeout(r, 200)); // late requestfinished events
         const row = { view: name, pass: rep + 1, how, ms: Date.now() - t0, requests: net.filter(b => b >= 0).length,
           cached: net.filter(b => b < 0).length, MB: +(net.reduce((s, b) => s + Math.max(b, 0), 0) / 1e6).toFixed(2),
-          mainMs: Math.round((await task() - m0) * 1000), status };
+          mainMs: Math.round((await task() - m0) * 1000),
+          freezeMs: await page.evaluate(() => { const f = Math.round(window.__freeze ?? 0); window.__freeze = 0; return f; }), status };
         rows.push(row); console.log(JSON.stringify(row));
       };
       if (name.startsWith("set:")) {

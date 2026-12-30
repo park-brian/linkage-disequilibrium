@@ -41,7 +41,7 @@ export default [
   // the runtime: browser and Node alike, so only what both have
   { files: ["src/**/*.js"], languageOptions: { globals: { ...globals["shared-node-browser"] } } },
   { files: ["app/**/*.js"], languageOptions: { globals: { ...globals.browser } } },
-  { files: ["app/workers/**/*.js"], languageOptions: { globals: { ...globals.worker } } },
+  { files: ["app/workers/**/*.js", "app/engine.js"], languageOptions: { globals: { ...globals.worker } } },
   { files: ["pipeline/**/*.js", "verify/**/*.js", "tools/**/*.js", "test/**/*.js", "bench/**/*.js", "eslint.config.js"],
     languageOptions: { globals: { ...globals.node } } },
   // their page.evaluate callbacks run in the browser

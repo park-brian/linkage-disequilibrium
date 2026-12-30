@@ -176,6 +176,12 @@ that waiting outweighs the computing. The slices below replace the old 5 and 6.
      `ctx.withPrepared`, which cannot cross to a worker. `ctx.ld` calls can.
 
    Gates: G1, both app drivers (figure hashes), the longest freeze per view recorded by `bench/live.js`.
+   **Done** (2026-12-30): longest freeze with everything warm, before → after: LDcorrelation 3,014 → 2 ms, LDscore 2,892 →
+   2, LDherit 1,565 → 1, LDproxy 402 → 82 (its table), LDexpress 256 → 5; total times within about a tenth. The page asks
+   the engine three things (`workers/call.js`, which the pyramid pool now uses too) and a run's answer holds all its view
+   draws, so `render.js` reads no data. `forms.js` is fields and views, with one variable for the run in flight. The app
+   driver also uploads a file and opens a release that is not there. Runs queue in the engine: one abandoned mid-way still
+   finishes before the next, as it did on the page.
 10. **The reading order, written down.** `docs/ARCHITECTURE.md` opens with the story (core, parity, app, tooling);
     STATUS keeps only the present, its finished sections going to history. Also put back above `rsAnnotations` its
     comment, which slice 4 left above `docPos`'s line gap. Gates: the docs check.

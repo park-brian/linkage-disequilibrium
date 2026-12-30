@@ -57,21 +57,19 @@ function linkMenu(e, links) {
 
 /** a locus figure (locus.js) above the module's table: genes and recombination for the plot window, then the spec
  *  (proxySpec / assocSpec), title and the LDpair partner of a clicked point (the query or index variant) */
-async function showLocus(o, a, ctx, { spec, title, partner }) {
+function showLocus(o, a, { spec, title, partner }) {
   if (o.error) return showText(o);
-  const p = o.plot, [genes, recomb] = await Promise.all([ctx.genes(a.build, p.chrom, p.lo, p.hi), ctx.recomb(a.build, p.chrom, p.lo,
-    p.hi)]);
-  const holder = document.createElement("div"), pop = join(a.pop);
+  const { plot: p, genes, recomb } = o, holder = document.createElement("div"), pop = join(a.pop);
   showText(o);
   $("#output").prepend(card(`${title(p)} (${pop}, ${a.build})`, holder));
   renderLocus(holder, { ...spec(p, { pop, annotate: a.annotate, genes, recomb, collapsed: a.collapse !== "no" }),
     onPoint: pt => { if (pt.row) location.hash = moduleLink("LDpair", { var1: partner(p), var2: pt.row.rs, pop, build: a.build }); } });
 }
 /** LDproxy: LDlink's figure above the table */
-export const showProxy = (o, a, ctx) => showLocus(o, a, ctx, { spec: proxySpec, partner: p => p.query.rs,
+export const showProxy = (o, a) => showLocus(o, a, { spec: proxySpec, partner: p => p.query.rs,
   title: p => `LDproxy — ${p.rows.length.toLocaleString()} variants with R² > 0.01` });
 /** LDassoc: LDlink's figure above the table */
-export const showAssoc = (o, a, ctx) => showLocus(o, a, ctx, { spec: assocSpec, partner: p => p.index.rs,
+export const showAssoc = (o, a) => showLocus(o, a, { spec: assocSpec, partner: p => p.index.rs,
   title: p => `LDassoc — ${p.rows.length.toLocaleString()} variants in 1000G, ${p.missing.length.toLocaleString()} not` });
 
 /** LDherit / LDcorrelation / LDscore: ldsc's log text as LDlink returns it, or the error */
@@ -99,27 +97,28 @@ export function showPair(o) {
 export function showPyramid(o, a) {
   if (o.error) return show([notice(o.error, true)]);
   window.__lastPyramid = o; // debugging aid: the last region result (grids, rows, timings)
-  const bar = toolbar(`chr${o.chrom}:${o.lo.toLocaleString()}–${o.hi.toLocaleString()} · ${o.rows.length.toLocaleString()} variants · ${o.evaluated.toLocaleString()} pairs evaluated, ${o.pairs.toLocaleString()} ≥ ${a.threshold} · data ${o.tData} ms, LD + pixels ${o.ms.wall} ms on ${o.workers} worker${o.workers > 1 ? "s" : ""} (${o.backend}; slowest share ${o.ms.kernel} + ${o.ms.aggregate} ms), merge ${o.ms.merge} ms`);
+  const n = x => x.toLocaleString(), { ms } = o;
+  const bar = toolbar([`chr${o.chrom}:${n(o.lo)}–${n(o.hi)}`, `${n(o.rows.length)} variants`,
+    `${n(o.evaluated)} pairs evaluated, ${n(o.pairs)} ≥ ${a.threshold}`,
+    `data ${o.tData} ms, LD + pixels ${ms.wall} ms on ${o.workers} worker${o.workers > 1 ? "s" : ""} ` +
+    `(${o.backend}; slowest share ${ms.kernel} + ${ms.aggregate} ms), merge ${ms.merge} ms`].join(" · "));
   const holder = document.createElement("div");
   show([card(`LD pyramid — ${a.r2_d === "r2" ? "r²" : "D′"}, ${join(a.pop)}, ${a.build} (each pixel: the strongest pair there)`, bar,
     holder)]);
   const ctx = { pop: join(a.pop), build: a.build };
-  renderPyramid(holder, { ...o, stat: a.r2_d, onPair: (v1, v2, e) => linkMenu(e, [[`LDpair: ${v1} × ${v2}`, moduleLink("LDpair", { var1: v1,
-    var2: v2, ...ctx })],
+  renderPyramid(holder, { ...o, stat: a.r2_d, onPair: (v1, v2, e) => linkMenu(e, [
+    [`LDpair: ${v1} × ${v2}`, moduleLink("LDpair", { var1: v1, var2: v2, ...ctx })],
     [`LDproxy: ${v1}`, moduleLink("LDproxy", { var: v1, ...ctx })], [`LDproxy: ${v2}`, moduleLink("LDproxy", { var: v2, ...ctx })]]) });
 }
 
-export async function showMatrix(o, a, ctx) {
+export function showMatrix(o, a) {
   if (!o.ids.length) return show([notice("No variants could be used (not in dbSNP / 1000G, or not biallelic).", true)]);
-  const v = (await ctx.planner.query({ build: a.build, inputs: o.ids })).variants;
-  const chrom = v[0].chrom, pos = v.map(x => x.pos), lo = Math.min(...pos), hi = Math.max(...pos), pad = Math.max(5000, (hi - lo) * 0.025);
-  const genes = await ctx.genes(a.build, chrom, Math.max(0, lo - pad), hi + pad);
   const grid = m => [["RS_number", ...o.ids], ...o.ids.map((id, i) => [id, ...m[i]])];
   const tsv = m => grid(m).map(r => r.join("\t")).join("\n") + "\n";
   const holder = document.createElement("div");
   show([card(`LDmatrix — D′ below the diagonal, r² above (${join(a.pop)}, ${a.build})`,
-    toolbar(`${o.ids.length} variants · chr${chrom}:${lo.toLocaleString()}–${hi.toLocaleString()}`, download("r2.txt", tsv(o.r2),
+    toolbar(`${o.ids.length} variants · chr${o.chrom}:${o.from.toLocaleString()}–${o.to.toLocaleString()}`, download("r2.txt", tsv(o.r2),
       "Download r²"), download("dprime.txt", tsv(o.d), "Download D′")), holder),
     card("r²", table(grid(o.r2))), card("D′", table(grid(o.d)))]);
-  renderMatrix(holder, { ids: o.ids, pos, chrom, r2: o.r2, d: o.d, genes, lo: lo - pad, hi: hi + pad });
+  renderMatrix(holder, o);
 }

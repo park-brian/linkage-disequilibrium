@@ -17,9 +17,9 @@ const query = (rows, stat) => ({ samples: SAMPLES, haploidMales: [], hapIndexes:
 /** a Worker-like that answers after delay(msg) ms with pixels on its own kernel, or fails when fail(msg) */
 function fakeWorker({ delay, fail = () => false }) {
   const kernel = jsKernel(), w = {
-    postMessage(msg) {
-      setTimeout(() => w.onmessage({ data: fail(msg) ? { ok: false, id: msg.id, error: "share failed" }
-        : { ok: true, id: msg.id, ...pixels(kernel, msg) } }), delay(msg));
+    postMessage({ id, message }) {
+      setTimeout(() => w.onmessage({ data: fail(message) ? { id, error: { message: "share failed", stack: "" } }
+        : { id, value: pixels(kernel, message) } }), delay(message));
     },
   };
   return w;

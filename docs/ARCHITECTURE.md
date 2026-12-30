@@ -82,12 +82,14 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
 
 - **`index.html`:** the page (no bundler, no import map; `set.html` keeps a map until its scripts import `src/deps.js`).
 - **`site.js`:** where the release is: `?data=<url>`, else the URL `tools/build_site.js` wrote, else `../release`.
-- **`main.js`:** the core in the page (kernel and release) and routing: `#<Module>` or `#<Module>?<inputs>[&run=1]`.
-- **`forms.js`:** the module table: each module's fields, the port it calls, how its result is shown. A form fills
+- **`main.js`:** the page: starts the engine and routes `#<Module>` or `#<Module>?<inputs>[&run=1]` to a form.
+- **`engine.js`:** a worker with the release, the kernel and every module: a form's values → the port's call → all its view
+  draws. The page computes nothing and reads no data.
+- **`forms.js`:** the module table: each module's fields and how its result is shown. A form fills
   from the hash query and writes its inputs back when it runs, so results can be bookmarked and linked.
 - **`render.js`:** outputs as LDlink prints them (text blocks → tables, LDpair, the matrix, pyramid and locus
   cards), and the links between views (a pyramid pair → LDpair / LDproxy; a locus point → LDpair).
-- **`region.js`:** the region view's data (window rows and tracks), LD + pixels on the worker pool.
+- **`region.js`:** the region view's data (window rows and tracks), LD + pixels on the worker pool; part of the engine.
 - **`views/`:**
   - `tracks.js`: annotation tracks on one genomic axis (GWAS, eQTL, FORGEdb / RegulomeDB, recombination, genes
     collapsed or per transcript, the axis), shared by the region view and the locus plots;
@@ -95,6 +97,7 @@ parity:  input, pyfmt ─► resolve (dbsnp), select (genotypes) ─► planner 
   - `pyramid.js`: the region view (tracks + pyramid);
   - `locus.js`: LDlink's LDproxy and LDassoc figures (points, recombination, labels, rug, genes).
 - **`workers/`:**
+  - `call.js`: asking a worker and answering, replies matched by id (the engine and the pool);
   - `pyramid.js`: one share of a pyramid (`core/ld/pyramid.js` `pixels`) in a worker;
   - `pool.js`: `core/ld/pyramid.js` `pyramid` with the shares run in workers (`ctx.ld.pyramid({ run })`).
 

@@ -142,6 +142,16 @@ scan pricing stay.
 issues hundreds of reads at once; browsers queue them. Anything running the read path from Node against CloudFront
 (the bench; CI in plan slice 3) caps reads in flight (64).
 
+## The engine in a worker (2026-12-30)
+
+**Context:** every module ran on the page's thread, so it could not scroll, switch views or draw while ldsc worked (up to
+3 s at a stretch).
+
+**Decision:** `app/engine.js` holds the release, the kernel and all modules in one worker; the page sends a form and
+draws the answer. One worker, not one per module: they share the kept pages and the kernel. The pyramid's pool starts
+from inside it. The set page still computes on its own thread, since it passes functions to `ctx.withPrepared`; its
+`ctx.ld` calls could cross (functions cannot).
+
 ## Packages named by path in one file, no import map (2026-12-30)
 
 **Context:** bare package names in browser code need an import map, which workers ignore: the read path, and so every

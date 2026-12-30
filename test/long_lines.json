@@ -1,5 +1,4 @@
 {
- "app/render.js": 1,
  "app/views/pyramid.js": 1,
  "app/views/tracks.js": 2,
  "pipeline/annotations/build.js": 2,
